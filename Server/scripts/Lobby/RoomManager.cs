@@ -93,13 +93,13 @@ partial class RoomManager
         {
             RoomSummary[] list = rooms.Values.OrderBy(room => room.Id)
                 .Select(room => new RoomSummary(room.Id, room.Host.Nickname, room.Guest == null ? 1 : 2,
-                    room.Host.State is not InRoomState))
+                    room.Host.State is not InRoomState, room.Mode == RoomMode.DoubleAi ? "2v2ai" : "1v1"))
                 .ToArray();
             session.QueueMessage("ROOM_LIST " + JsonSerializer.Serialize(list));
         }
     }
 
-    public void CreateRoom(ClientSession session)
+    public void CreateRoom(ClientSession session, RoomMode mode = RoomMode.Single)
     {
         lock (roomsLock)
         {
@@ -110,7 +110,7 @@ partial class RoomManager
             }
 
             int roomId = nextRoomId++;
-            var room = new GameRoom(roomId, session, seed is int s ? new Random(s + roomId) : new Random());
+            var room = new GameRoom(roomId, session, seed is int s ? new Random(s + roomId) : new Random(), mode);
             rooms.Add(roomId, room);
             session.RoomId = roomId;
             session.State = new InRoomState();

@@ -16,6 +16,8 @@ sealed class LobbyState : ClientState
 
         if (command == 1)
             rooms.CreateRoom(session);
+        else if (command == 2)
+            rooms.CreateRoom(session, RoomMode.DoubleAi);   // 2:2 AI 방
         else if (command == 3)
             return false;
         else if (command >= 1000)

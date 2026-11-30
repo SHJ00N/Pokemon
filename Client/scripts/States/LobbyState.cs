@@ -17,7 +17,7 @@ sealed class LobbyState : ClientState
 
     protected override string Menu => Logo + (browsing
         ? DescribeRoomList()
-        : "\n[로비] 1. 방 만들기 2. 방 목록 3. 종료");
+        : "\n[로비] 1. 방 만들기 (1:1) 2. 2:2 AI 방 만들기 3. 방 목록 4. 종료");
 
     private static bool CanJoin(RoomSummary room) => room.PlayerCount < 2 && !room.InGame;
 
@@ -33,8 +33,9 @@ sealed class LobbyState : ClientState
         {
             RoomSummary room = roomList[index];
             string status = room.InGame ? "게임 중" : room.PlayerCount >= 2 ? "가득 참" : "대기 중";
+            string mode = room.Mode == "2v2ai" ? "2:2 AI" : "1:1   ";
             text.Append($"\n {index + 1,2}. {TextRenderer.FitToWidth(room.HostName + "의 방", 20)}" +
-                        $" {room.PlayerCount}/2  {status}");
+                        $" {mode}  {room.PlayerCount}/2  {status}");
         }
         return text.Append("\n\n입장할 방 번호: ").ToString();
     }
@@ -79,17 +80,18 @@ sealed class LobbyState : ClientState
 
         switch (input)
         {
-            case "1":
-                await writer.WriteLineAsync("1");
+            case "1":   // 1:1 방
+            case "2":   // 2:2 AI 방 (서버 로비 명령도 같은 숫자)
+                await writer.WriteLineAsync(input);
                 break;
-            case "2":
+            case "3":
                 browsing = true;
                 await RequestRoomList(writer);
                 break;
-            case "3":
+            case "4":
                 return false;
             default:
-                Notification = "1, 2, 3 중에서 선택하세요.";
+                Notification = "1, 2, 3, 4 중에서 선택하세요.";
                 break;
         }
 

@@ -22,8 +22,8 @@ public sealed record PokemonSelection(int PokemonId, int[] MoveIds)
 }
 
 // 로비의 방 목록 한 줄. 방 이름은 "<HostName>의 방"으로 표시한다.
-// PlayerCount가 2이거나 InGame이면 들어갈 수 없다.
-public sealed record RoomSummary(int RoomId, string HostName, int PlayerCount, bool InGame);
+// PlayerCount가 2이거나 InGame이면 들어갈 수 없다. Mode: "1v1"(1:1 대전) 또는 "2v2ai"(2:2 AI 대전)
+public sealed record RoomSummary(int RoomId, string HostName, int PlayerCount, bool InGame, string Mode = "1v1");
 
 // 전투 화면 정보. 받는 플레이어 기준으로 내 팀 전체와 상대의 현재 출전 포켓몬만 담는다.
 public sealed record TeamMemberView(PokemonView Pokemon, MoveView[] Moves);
