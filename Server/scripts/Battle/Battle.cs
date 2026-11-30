@@ -48,9 +48,13 @@ sealed partial class Battle
     // 새 턴을 시작한다. 난동 기술·2턴 기술의 공격 턴·반동으로 쉬는 턴인 포켓몬은 행동을 자동으로 정한다(LOCKED).
     public void BeginTurn()
     {
-        if (AllSlots.Any(slot => slot.MustSwitch))
-            return;
+        // 쓰러졌는데 내보낼 포켓몬이 없는 자리는 이번 턴부터 빈 자리다. (1:1에서는 그 전에 전투가 끝난다)
         foreach (BattleSlot slot in AllSlots)
+            if (slot.Current.Hp == 0 && !slot.MustSwitch)
+                slot.Vacant = true;
+        if (ActiveSlots.Any(slot => slot.MustSwitch))
+            return;
+        foreach (BattleSlot slot in ActiveSlots)
         {
             BattlePokemon pokemon = slot.Current;
             if ((pokemon.LockedSlot ?? pokemon.ChargingSlot ?? pokemon.RechargeSlot) is int moveSlot)
@@ -58,7 +62,7 @@ sealed partial class Battle
         }
     }
 
-    public bool AllChosen => AllSlots.All(slot => slot.HasChosen);
+    public bool AllChosen => ActiveSlots.All(slot => slot.HasChosen);
 
     // 한쪽(또는 양쪽)의 포켓몬이 모두 쓰러졌으면 승패를 정한다.
     // 턴 끝 데미지 등으로 양쪽 마지막 포켓몬이 함께 쓰러지면 무승부다.
@@ -98,7 +102,7 @@ sealed partial class Battle
     // 양쪽이 모두 행동을 고른 뒤(AllChosen) 한 턴을 처리한다. 교체 → 공격(우선도, 스피드 순) → 턴 끝 처리 순서다.
     public TurnProgress ResolveTurn()
     {
-        BattleSlot[] slots = AllSlots.ToArray();
+        BattleSlot[] slots = ActiveSlots.ToArray();
         TurnNumber++;
         LastMoveIdThisTurn = 0;
         foreach (BattleSide team in new[] { HostSide, GuestSide })
@@ -122,7 +126,8 @@ sealed partial class Battle
                 continue;
             side.Current.SwitchingOut = true;
             ApplyChosenMegaEvolution(pursuer);   // 메가진화를 골랐으면 따라가때리기보다 먼저 메가진화한다.
-            ExecuteMove(pursuer, side, movesLast: false);
+            pursuer.ChosenTarget = side;         // 교체하려는 포켓몬을 노린다.
+            ExecuteMove(pursuer, movesLast: false);
             side.Current.SwitchingOut = false;
             pursued.Add(pursuer);
             SendBattleState();
@@ -184,7 +189,7 @@ sealed partial class Battle
             // 드래곤테일 등으로 강제 교체되어 나온 포켓몬은 이번 턴에 행동하지 않는다.
             if (!ReferenceEquals(side.Current, side.TurnActor))
                 continue;
-            ExecuteMove(side, DefaultTarget(side), movesLast: TurnQueue.Count == 0);
+            ExecuteMove(side, movesLast: TurnQueue.Count == 0);
             // 각 공격의 HP·상태·능력치 결과를 다음 공격 효과보다 먼저 보낸다.
             SendBattleState();
             if (side.SwitchingMidTurn)
@@ -198,6 +203,7 @@ sealed partial class Battle
             slot.ChosenMove = null;
             slot.ChosenMegaForm = null;
             slot.ChosenSwitch = null;
+            slot.ChosenTarget = null;
             slot.Struggling = false;
         }
         SendBattleState();
@@ -217,8 +223,10 @@ sealed partial class Battle
     // 6세대 데미지 공식 (특성, 아이템은 반영하지 않음). HP는 바꾸지 않는다.
     // hit: 연속기의 몇 번째 타격인지. 명중 판정은 첫 타에서만 하고, 트리플킥은 매번 판정하며 위력이 10·20·30으로 오른다.
     // user: 공격하는 포켓몬 (미래예지처럼 지금 나와 있지 않은 포켓몬의 공격일 때만 준다)
+    // spread: 대상이 둘 이상인 범위 기술 (데미지 0.75배, 6세대 더블배틀)
     private (bool Supported, bool Hit, int Damage, double Effectiveness, bool Critical) CalculateDamage(
-        BattleSlot attackerSide, BattleSlot defenderSide, PokemonMoveInfo move, int hit = 1, BattlePokemon? user = null)
+        BattleSlot attackerSide, BattleSlot defenderSide, PokemonMoveInfo move, int hit = 1, BattlePokemon? user = null,
+        bool spread = false)
     {
         BattlePokemon attacker = user ?? attackerSide.Current, defender = defenderSide.Current;
         // 변화 기술은 데미지가 없다.
@@ -290,6 +298,8 @@ sealed partial class Battle
         int defense = Math.Max(1, (int)(defenseStat * StageMultiplier(defenseStage)));
 
         int damage = (2 * BattlePokemon.Level / 5 + 2) * power * attack / defense / 50 + 2;
+        if (spread)
+            damage = damage * 3 / 4;                          // 여러 대상을 맞히는 기술 0.75배
         damage = (int)(damage * FieldPowerModifier(attacker, defender, move));   // 날씨·필드·흙놀이·물놀이
         if (physical && attacker.Status == Burn && move.Id != FacadeMoveId)
             damage /= 2;                                      // 화상이면 물리 기술 데미지 절반 (객기는 그대로, 6세대)
@@ -306,10 +316,13 @@ sealed partial class Battle
     }
 
     // multiHit: 연속기는 급소와 데미지를 타격마다 따로 알리므로 여기서는 상성만 적는다.
+    // targetLabel: 2:2에서 누가 맞았는지 (예: "상대 갸라도스"). 1:1에서는 null
     private string DescribeMove(BattlePokemon attacker, PokemonMoveInfo move,
-        (bool Supported, bool Hit, int Damage, double Effectiveness, bool Critical) result, bool multiHit = false)
+        (bool Supported, bool Hit, int Damage, double Effectiveness, bool Critical) result, bool multiHit = false,
+        string? targetLabel = null)
     {
         string text = $"{attacker.Info.Name}의 {move.Name}!";
+        if (targetLabel != null) text += $" [{targetLabel}]";
         if (!result.Supported) return text + " (아직 구현되지 않은 기술이라 효과가 없었다)";
         if (move.Id == MagnitudeMoveId) text += $" 매그니튜드 {attacker.MagnitudeLevel}!";
         if (!result.Hit) return text + " 공격이 빗나갔다!";
@@ -338,6 +351,41 @@ sealed partial class Battle
 
     // 양쪽 편의 모든 출전 자리 (방장 편 먼저)
     public IEnumerable<BattleSlot> AllSlots => HostSide.Slots.Concat(GuestSide.Slots);
+
+    // 빈 자리가 아닌 자리 (행동을 고르고 행동 순서에 들어가는 자리)
+    public IEnumerable<BattleSlot> ActiveSlots => AllSlots.Where(slot => !slot.Vacant);
+
+    // 한 편에 자리가 둘 이상인 더블배틀인지 (2:2)
+    public bool IsDouble => HostSide.Slots.Length > 1 || GuestSide.Slots.Length > 1;
+
+    // 그 자리에 내보낼 수 있는 포켓몬: 주인이 맡은 포켓몬 중 살아 있고 같은 편 어느 자리에도 나와 있지 않은 팀 번호 (순서 유지)
+    public IEnumerable<int> BenchOf(BattleSlot slot) => slot.Owner.TeamIndices.Where(index =>
+        slot.Side.Team[index].Hp > 0 && slot.Side.Slots.All(other => other.Active != index));
+
+    private static bool Alive(BattleSlot slot) => !slot.Vacant && slot.Current.Hp > 0;
+
+    // 기술이 맞을 자리들 (DB MoveMeta.target). 하나를 노리는 기술은 고른 대상이 쓰러졌으면 다른 상대에게 간다.
+    // 대상을 따로 정하지 않는 기술(자신·필드·편 효과 등)은 지금까지처럼 살아 있는 첫 상대를 대상으로 넘긴다.
+    // 1:1에서는 언제나 상대 하나이고, 후보가 하나뿐이면 무작위를 부르지 않는다.
+    public IReadOnlyList<BattleSlot> ResolveTargets(BattleSlot user, PokemonMoveInfo move)
+    {
+        List<BattleSlot> foes = OpposingSide(user.Side).Slots.Where(Alive).ToList();
+        string target = data.MoveMetaById.GetValueOrDefault(move.Id)?.Target ?? "selected-pokemon";
+        switch (target)
+        {
+            case "all-opponents":
+                return foes;
+            case "all-other-pokemon":
+                return [.. foes, .. user.Side.Slots.Where(ally => ally != user && Alive(ally))];
+            case "random-opponent":
+                return foes.Count <= 1 ? foes : [foes[Random.Next(foes.Count)]];
+            case "selected-pokemon" or "selected-pokemon-me-first"
+                when user.ChosenTarget is { } chosen && chosen != user && Alive(chosen):
+                return [chosen];
+            default:
+                return foes.Count > 0 ? [foes[0]] : [DefaultTarget(user)];
+        }
+    }
 
     public BattleSide OpposingSide(BattleSide side) => side == HostSide ? GuestSide : HostSide;
 

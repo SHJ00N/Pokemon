@@ -3,7 +3,7 @@ sealed class BattleSide
 {
     public BattlePlayer[] Players { get; }          // 1:1은 한 명
     public BattlePokemon[] Team { get; }
-    public BattleSlot[] Slots { get; }              // 플레이어마다 한 자리. 처음에는 그 플레이어가 맡은 첫 포켓몬이 나온다.
+    public BattleSlot[] Slots { get; }              // 플레이어마다 slotsPerPlayer개. k번째 자리에는 그 플레이어가 맡은 k번째 포켓몬이 먼저 나온다.
 
     public bool FaintedThisTurn { get; set; }       // 이번 턴에 우리 편 포켓몬이 쓰러졌는지
     public bool FaintedLastTurn { get; set; }       // 지난 턴에 쓰러졌는지 (원수갚기)
@@ -25,10 +25,13 @@ sealed class BattleSide
     public bool StealthRock { get; set; }           // 스텔스록
     public bool StickyWeb { get; set; }             // 끈적끈적네트
 
-    public BattleSide(BattlePlayer[] players, BattlePokemon[] team)
+    // 1:1은 플레이어 한 명·자리 하나, 2:2의 우리 편은 플레이어 둘·자리 하나씩, AI 편은 플레이어 하나·자리 둘
+    public BattleSide(BattlePlayer[] players, BattlePokemon[] team, int slotsPerPlayer = 1)
     {
         Players = players;
         Team = team;
-        Slots = players.Select((player, index) => new BattleSlot(this, index, player, player.TeamIndices[0])).ToArray();
+        Slots = players.SelectMany(player => Enumerable.Range(0, slotsPerPlayer).Select(k => (player, k)))
+            .Select((pair, index) => new BattleSlot(this, index, pair.player, pair.player.TeamIndices[pair.k]))
+            .ToArray();
     }
 }

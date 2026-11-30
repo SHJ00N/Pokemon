@@ -11,6 +11,7 @@ sealed class BattleSlot
     public int? ChosenMove { get; set; }            // 기술 슬롯 (1~4)
     public PokemonInfo? ChosenMegaForm { get; set; } // 이번 턴에 기술을 쓰기 전(교체 다음)에 이 폼으로 메가진화
     public int? ChosenSwitch { get; set; }          // 교체할 팀 번호 (0부터)
+    public BattleSlot? ChosenTarget { get; set; }   // 하나를 노리는 기술의 대상 (2:2). 없으면 상대 편 첫 자리
     public bool HasChosen => ChosenMove != null || ChosenSwitch != null;
     public bool Struggling { get; set; }            // 쓸 수 있는 기술이 없어 이번 턴에 발버둥을 쓴다.
     public BattlePokemon? TurnActor { get; set; }   // 이번 턴에 행동을 고른 포켓몬. 강제 교체로 나온 포켓몬은 행동하지 않는다.
@@ -21,6 +22,8 @@ sealed class BattleSlot
 
     // 출전 포켓몬이 쓰러져 다음 포켓몬을 골라야 하는 상태
     public bool MustSwitch { get; set; }
+    // 쓰러졌고 주인에게 내보낼 포켓몬이 없어 빈 자리 (2:2에서 한 사람의 포켓몬이 모두 쓰러졌을 때). 다음 턴부터 행동하지 않는다.
+    public bool Vacant { get; set; }
 
     // 이 자리에 걸리는 효과 (본가에서 "그 자리"의 포켓몬에게 적용)
     public int WishTurns { get; set; }              // 희망사항: 0이 되는 턴 끝에 이 자리의 포켓몬이 WishHeal만큼 회복

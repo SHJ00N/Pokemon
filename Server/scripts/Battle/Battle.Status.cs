@@ -47,12 +47,16 @@ partial class Battle
     // 한 포켓몬의 기술 한 번을 처리한다. 반동·붙잡힘 → 행동 가능 판정 → 2턴 기술 첫 턴 → 숨은 상대·방어·매직코트
     // → 기술 효과 → 자폭·반동 → 난동 기술 종료 순서다.
     // movesLast: 이번 턴에 이 포켓몬 뒤로 행동할 포켓몬이 없는지 (방어·매직코트는 이때 실패한다)
-    private void ExecuteMove(BattleSlot attacker, BattleSlot defender, bool movesLast)
+    // 대상은 기술이 정해진 뒤 ResolveTargets로 정한다(고른 대상은 attacker.ChosenTarget).
+    private void ExecuteMove(BattleSlot attacker, bool movesLast)
     {
         BattlePokemon user = attacker.Current;
-        // 이번 턴에 먼저 쓰러졌거나, 상대가 이미 쓰러졌으면 기술을 쓰지 않는다.
-        if (user.Hp == 0 || defender.Current.Hp == 0)
+        // 이번 턴에 먼저 쓰러졌거나, 상대 편이 모두 쓰러졌으면 기술을 쓰지 않는다.
+        if (user.Hp == 0 || OpposingSide(attacker.Side).Slots.All(foe => foe.Current.Hp == 0))
             return;
+        // 기술이 정해지기 전에 쓰는 대상(가로채기·손가락흔들기 등): 고른 대상이 살아 있으면 그것, 아니면 살아 있는 첫 상대
+        BattleSlot defender = attacker.ChosenTarget is { } chosen && Alive(chosen)
+            ? chosen : OpposingSide(attacker.Side).Slots.First(Alive);
         user.MovedThisTurn = true;
         user.DestinyBond = user.Grudge = false;
 
@@ -178,39 +182,47 @@ partial class Battle
         if (!chargeTurn)
             EndCharging(attacker, defender);
 
-        BattlePokemon target = defender.Current;
-        bool landed = false;    // 공격이 맞았는지 (대타 포함). 반동으로 쉬기·빗나감 반동에 쓴다.
-        if (move.Id is FutureSightMoveId or DoomDesireMoveId)
-            UseFutureAttack(attacker, defender, move);
-        else if (FailingMoveIds.Contains(move.Id))
+        // 대상마다 숨은 상대·방어·매직코트·효과를 처리한다. 1:1에서는 언제나 상대 하나다.
+        // 범위 기술(대상 둘 이상)은 대상마다 데미지 0.75배.
+        IReadOnlyList<BattleSlot> targets = ResolveTargets(attacker, move);
+        bool spread = targets.Count > 1;
+        bool landed = false;    // 공격이 하나라도 맞았는지 (대타 포함). 반동으로 쉬기·빗나감 반동에 쓴다.
+        foreach (BattleSlot each in targets)
         {
-            LogPokemon(attacker, $"{user.Info.Name}의 {move.Name}!");
-            LogBoth(attacker, "하지만 실패했다!");
-        }
-        else if (TargetsOpponent(move) && target.Hidden is string hidden && !HitsHiddenTarget(user, move, hidden) &&
-                 !ReferenceEquals(user.LockOnTarget, target))
-            LogMissHidden(attacker, move);
-        else if (TargetsOpponent(move) && IsProtectedFrom(defender, move) && !BreaksProtectMoveIds.Contains(move.Id))
-        {
-            LogPokemon(attacker, $"{user.Info.Name}의 {move.Name}!");
-            LogPokemon(defender, $"{WithJosa(target.Info.Name, "은", "는")} 공격으로부터 몸을 지켰다!");
-            ProtectContactEffect(attacker, defender, move);   // 킹실드·니들가드
-        }
-        else if (target.MagicCoat && IsReflectable(move))
-        {
-            // 매직코트: 상대를 노린 변화 기술을 쓴 쪽에게 되돌려 보낸다.
-            LogPokemon(attacker, $"{user.Info.Name}의 {move.Name}!");
-            LogPokemon(defender, $"{WithJosa(target.Info.Name, "은", "는")} {WithJosa(move.Name, "을", "를")} 되받아쳤다!");
-            UseStatusMove(defender, attacker, move, movesLast: false, reflected: true);
-        }
-        else if (chargeTurn)
-            StartSkyDrop(attacker, defender, move, slot);
-        else if (move.Category == "변화")
-            UseStatusMove(attacker, defender, move, movesLast, slot: slot);
-        else
-        {
-            BreakProtection(defender, move);
-            landed = UseDamagingMove(attacker, defender, move, ppSlot);
+            defender = each;
+            BattlePokemon target = defender.Current;
+            if (move.Id is FutureSightMoveId or DoomDesireMoveId)
+                UseFutureAttack(attacker, defender, move);
+            else if (FailingMoveIds.Contains(move.Id))
+            {
+                LogPokemon(attacker, $"{user.Info.Name}의 {move.Name}!");
+                LogBoth(attacker, "하지만 실패했다!");
+            }
+            else if (TargetsOpponent(move) && target.Hidden is string hidden && !HitsHiddenTarget(user, move, hidden) &&
+                     !ReferenceEquals(user.LockOnTarget, target))
+                LogMissHidden(attacker, move);
+            else if (TargetsOpponent(move) && IsProtectedFrom(defender, move) && !BreaksProtectMoveIds.Contains(move.Id))
+            {
+                LogPokemon(attacker, $"{user.Info.Name}의 {move.Name}!");
+                LogPokemon(defender, $"{WithJosa(target.Info.Name, "은", "는")} 공격으로부터 몸을 지켰다!");
+                ProtectContactEffect(attacker, defender, move);   // 킹실드·니들가드
+            }
+            else if (target.MagicCoat && IsReflectable(move))
+            {
+                // 매직코트: 상대를 노린 변화 기술을 쓴 쪽에게 되돌려 보낸다.
+                LogPokemon(attacker, $"{user.Info.Name}의 {move.Name}!");
+                LogPokemon(defender, $"{WithJosa(target.Info.Name, "은", "는")} {WithJosa(move.Name, "을", "를")} 되받아쳤다!");
+                UseStatusMove(defender, attacker, move, movesLast: false, reflected: true);
+            }
+            else if (chargeTurn)
+                StartSkyDrop(attacker, defender, move, slot);
+            else if (move.Category == "변화")
+                UseStatusMove(attacker, defender, move, movesLast, slot: slot);
+            else
+            {
+                BreakProtection(defender, move);
+                landed |= UseDamagingMove(attacker, defender, move, ppSlot, spread);
+            }
         }
 
         // 발버둥: 최대 HP의 1/4만큼 반동을 받는다.
@@ -281,8 +293,9 @@ partial class Battle
     }
 
     // 공격이 맞았으면(대타가 맞은 것 포함) true
+    // spread: 대상이 둘 이상인 범위 기술 (데미지 0.75배)
     private bool UseDamagingMove(BattleSlot attacker, BattleSlot defender, PokemonMoveInfo move,
-        BattleMoveSlot? ppSlot)
+        BattleMoveSlot? ppSlot, bool spread = false)
     {
         BattlePokemon user = attacker.Current, target = defender.Current;
         // 속이기는 나온 뒤 첫 행동에서만, 코골기는 자신이 잠들어 있을 때만, 꿈먹기는 상대가 잠들어 있을 때만,
@@ -304,12 +317,21 @@ partial class Battle
 
         move = AdjustMove(user, move);  // 웨더볼·솔라빔·번개·잠재파워·송전 등 타입·위력·명중률
         BreakScreens(defender, move);
-        var result = CalculateDamage(attacker, defender, move);
+        var result = CalculateDamage(attacker, defender, move, spread: spread);
         bool hit = result.Supported && result.Hit && result.Effectiveness > 0;
         SendMoveEffect(attacker, move, hit ? result.Effectiveness : 0);
         // 집단구타는 참여하는 포켓몬 수만큼 때린다.
         int hits = !hit ? 1 : move.Id == BeatUpMoveId ? BeatUpMembers(attacker).Length : RollHitCount(move);
-        LogPokemon(attacker, DescribeMove(user, move, result, multiHit: hits > 1));
+        if (IsDouble)
+        {
+            // 2:2에서는 누가 맞았는지 함께 적는다. 쓴 쪽과 맞은 쪽의 시점에 따라 "상대"가 붙는 곳이 다르다.
+            string name = target.Info.Name;
+            bool sameSide = defender.Side == attacker.Side;
+            Log(attacker, DescribeMove(user, move, result, hits > 1, sameSide ? name : "상대 " + name),
+                "상대 " + DescribeMove(user, move, result, hits > 1, sameSide ? "상대 " + name : name));
+        }
+        else
+            LogPokemon(attacker, DescribeMove(user, move, result, multiHit: hits > 1));
         if (!hit)
             return false;
 
@@ -321,7 +343,7 @@ partial class Battle
         {
             if (count > 1)
             {
-                result = CalculateDamage(attacker, defender, move, count);
+                result = CalculateDamage(attacker, defender, move, count, spread: spread);
                 if (!result.Hit)
                     break;  // 트리플킥은 빗나가면 거기서 끝난다.
             }
@@ -853,7 +875,7 @@ partial class Battle
     // → 우리 편 효과 턴 감소 → 필드 효과 턴 감소
     private void EndOfTurn()
     {
-        IEnumerable<BattleSlot> sides = AllSlots.OrderByDescending(GetSpeed).ToList();
+        IEnumerable<BattleSlot> sides = ActiveSlots.OrderByDescending(GetSpeed).ToList();
 
         ClearTurnProtection();          // 방어·버티기·매직코트·패스트가드는 이번 턴까지만
         foreach (BattleSlot side in sides)
@@ -914,8 +936,8 @@ partial class Battle
     {
         side.Side.FaintedThisTurn = true;
         LogPokemon(side, $"{WithJosa(side.Current.Info.Name, "이", "가")} 쓰러졌다!");
-        if (side.Side.Team.Any(member => member.Hp > 0))
-            side.MustSwitch = true;
+        if (BenchOf(side).Any())
+            side.MustSwitch = true;   // 내보낼 포켓몬이 없으면 다음 턴부터 빈 자리 (BeginTurn)
     }
 
     // 연출 대상 기준으로 양쪽 클라이언트의 SELF/OPPONENT를 지정한다.

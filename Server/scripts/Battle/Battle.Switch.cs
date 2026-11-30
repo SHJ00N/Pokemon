@@ -238,15 +238,13 @@ partial class Battle
                (ReferenceEquals(pokemon.TrappedBy, foe.Current) || ReferenceEquals(pokemon.BoundBy, foe.Current)));
     }
 
-    private bool HasBench(BattleSlot side) =>
-        side.Side.Team.Where((pokemon, index) => index != side.Active && pokemon.Hp > 0).Any();
+    private bool HasBench(BattleSlot side) => BenchOf(side).Any();
 
     // 울부짖기·날려버리기·드래곤테일·배대뒤치기: 상대의 남은 포켓몬 중 무작위로 끌어낸다.
     // 남은 포켓몬이 없거나 뿌리박기 중이면 실패한다. 끌려 나온 포켓몬은 이번 턴에 행동하지 않는다.
     private bool ForceSwitch(BattleSlot side)
     {
-        int[] bench = Enumerable.Range(0, side.Side.Team.Length)
-            .Where(index => index != side.Active && side.Side.Team[index].Hp > 0).ToArray();
+        int[] bench = BenchOf(side).ToArray();
         if (bench.Length == 0 || side.Current.Ingrained)
             return false;
         ChangeActive(side, bench[Random.Next(bench.Length)]);
