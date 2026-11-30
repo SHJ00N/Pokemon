@@ -7,6 +7,11 @@ partial class Battle
     // 1:1 화면: 편마다 자기 자리(첫 자리)와 상대 편 첫 자리를 보여 준다. megaEvolved: 방금 메가진화한 자리
     public void SendBattleState(BattleSlot? megaEvolved = null)
     {
+        if (IsDouble)
+        {
+            SendDoubleState(megaEvolved);   // 2:2 화면 (Battle.DoubleViews.cs)
+            return;
+        }
         foreach (BattleSide side in new[] { HostSide, GuestSide })
         {
             BattleSlot mine = side.Slots[0], theirs = DefaultTarget(mine);

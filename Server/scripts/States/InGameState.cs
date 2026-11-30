@@ -5,21 +5,39 @@ sealed class InGameState : ClientState
 {
     public override bool HandleCommand(ClientSession session, RoomManager rooms, string command)
     {
-        // USE_MOVE <기술 슬롯 1~4> [MEGA [폼 ID]]. 턴 도중 교체는 SWITCH로 고른다.
+        // USE_MOVE <기술 슬롯 1~4> [TARGET <1~3>] [MEGA [폼 ID]]. TARGET은 2:2의 대상(1·2 상대 왼쪽·오른쪽, 3 아군).
+        // 턴 도중 교체는 SWITCH로 고른다.
         if (command.StartsWith("USE_MOVE "))
         {
-            string[] parts = command.Split(' ', 4);
+            string[] parts = command.Split(' ');
+            int next = 2;
+            int? target = null;
             if (!int.TryParse(parts[1], out int slot) || slot is < 1 or > PokemonSelection.MaxMoves)
+            {
                 session.QueueMessage("ERROR 기술 번호는 1~4입니다.");
-            else if (parts.Length == 2)
-                rooms.UseMove(session, slot);
+                return true;
+            }
+            if (parts.Length > next && parts[next] == "TARGET")
+            {
+                if (parts.Length <= next + 1 || !int.TryParse(parts[next + 1], out int number) || number is < 1 or > 3)
+                {
+                    session.QueueMessage("ERROR 대상 번호는 1~3입니다.");
+                    return true;
+                }
+                target = number;
+                next += 2;
+            }
+            if (parts.Length == next)
+                rooms.UseMove(session, slot, target: target);
             else
             {
                 int formId = 0;
-                if (parts[2] != "MEGA" || (parts.Length == 4 && (!int.TryParse(parts[3], out formId) || formId <= 0)))
+                bool hasForm = parts.Length == next + 2;
+                if (parts[next] != "MEGA" || parts.Length > next + 2 ||
+                    (hasForm && (!int.TryParse(parts[next + 1], out formId) || formId <= 0)))
                     session.QueueMessage("ERROR 메가진화 요청 형식이 올바르지 않습니다.");
                 else
-                    rooms.UseMove(session, slot, megaEvolve: true, megaFormId: parts.Length == 4 ? formId : null);
+                    rooms.UseMove(session, slot, megaEvolve: true, megaFormId: hasForm ? formId : null, target: target);
             }
             return true;
         }

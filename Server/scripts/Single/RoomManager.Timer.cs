@@ -46,19 +46,33 @@ partial class RoomManager
     }
 
     // 포켓몬·기술 선택 시간이 지나면 고르지 못한 쪽이 바로 진다. 둘 다 못 골랐으면 무승부다.
+    // 2:2는 같은 편이므로 한 명이라도 늦으면 둘 다 진다.
     private static void TeamTimeout(GameRoom room)
     {
         bool hostLate = room.HostTeam == null, guestLate = room.GuestTeam == null;
         room.TeamDeadline = null;
         room.BattleOver = true;
-        room.Host.QueueMessage(TimeoutResult(hostLate, guestLate));
-        room.Guest?.QueueMessage(TimeoutResult(guestLate, hostLate));
+        if (room.Mode == RoomMode.DoubleAi)
+        {
+            room.Host.QueueMessage("BATTLE_END LOSE TIMEOUT");
+            room.Guest?.QueueMessage("BATTLE_END LOSE TIMEOUT");
+        }
+        else
+        {
+            room.Host.QueueMessage(TimeoutResult(hostLate, guestLate));
+            room.Guest?.QueueMessage(TimeoutResult(guestLate, hostLate));
+        }
         Console.WriteLine($"방 {room.Id} 포켓몬 선택 시간 초과");
     }
 
     // 시간이 지나면 사용할 수 있는 기술을 무작위로 고른다. 교체를 기다리는 중이면 남은 첫 포켓몬을 내보낸다.
     private void ActionTimeout(GameRoom room)
     {
+        if (room.Mode == RoomMode.DoubleAi)
+        {
+            DoubleActionTimeout(room);
+            return;
+        }
         Battle battle = room.Battle!;
         BattleSlot host = battle.HostSide.Slots[0], guest = battle.GuestSide.Slots[0];   // 1:1은 편마다 자리 하나
         room.ActionDeadline = null;

@@ -21,11 +21,16 @@ partial class RoomManager
     private int nextRoomId = 1000;
     private readonly int? seed;                     // 있으면 방마다 new Random(seed + 방 번호)
     private readonly int actionTimeLimitSeconds;    // 턴마다 행동 선택 제한시간. 테스트에서만 기본값(60초)을 바꾼다.
+    private readonly PokemonSelection[]? fixedAiTeam; // 테스트용: 2:2 AI 팀을 이 6마리로 고정 (--ai-team)
 
-    public RoomManager(GameData data, int? seed = null, int actionTimeLimitSeconds = ActionTimeLimitSeconds)
+    public RoomManager(GameData data, int? seed = null, int actionTimeLimitSeconds = ActionTimeLimitSeconds,
+        PokemonSelection[]? fixedAiTeam = null)
     {
         this.data = data;
         this.seed = seed;
+        this.fixedAiTeam = fixedAiTeam;
+        if (fixedAiTeam != null)
+            AiTeamBuilder.Validate(data, fixedAiTeam);
         this.actionTimeLimitSeconds = actionTimeLimitSeconds;
         // 전국도감 905번까지 팀에 넣을 수 있는 폼만 보낸다. 폼 번호가 아닌 종 번호로 제한한다.
         var selectable = data.PokemonById.Values
@@ -226,11 +231,16 @@ partial class RoomManager
             session.QueueMessage("SELECTION_ACCEPTED");
 
             if (room.HostTeam is { } hostTeam && room.GuestTeam is { } guestTeam)
-                StartBattle(room, hostTeam, guestTeam);
+            {
+                if (room.Mode == RoomMode.DoubleAi)
+                    StartDoubleBattle(room, hostTeam, guestTeam);
+                else
+                    StartBattle(room, hostTeam, guestTeam);
+            }
         }
     }
 
-    private static bool IsTeamSelectable(PokemonInfo info) =>
+    internal static bool IsTeamSelectable(PokemonInfo info) =>
         info.IsSelectable && info.SpeciesId <= MaxSelectableSpeciesId && !BlockedSpeciesIds.Contains(info.SpeciesId);
 
     private bool IsValidSelection(PokemonSelection selection) =>
@@ -242,9 +252,10 @@ partial class RoomManager
 
     // 1:1의 한 편: 플레이어 한 명이 팀 전체를 맡는다.
     private BattleSide CreateSide(ClientSession player, PokemonSelection[] team) => new(
-        [new BattlePlayer(player, Enumerable.Range(0, team.Length).ToArray())],
-        team.Select(p => new BattlePokemon(data.PokemonById[p.PokemonId], p.MoveIds.Select(id => data.MovesById[id]).ToArray()))
-            .ToArray());
+        [new BattlePlayer(player, Enumerable.Range(0, team.Length).ToArray())], team.Select(CreatePokemon).ToArray());
+
+    private BattlePokemon CreatePokemon(PokemonSelection selection) =>
+        new(data.PokemonById[selection.PokemonId], selection.MoveIds.Select(id => data.MovesById[id]).ToArray());
 
     public void LeaveRoom(ClientSession session, bool notify = false)
     {
@@ -300,7 +311,7 @@ partial class RoomManager
     }
 
     // roomsLock 안에서 호출한다. 전투가 시작됐거나 결과가 난 뒤 한 명이 나가면(연결 종료 포함) 처리한다.
-    // 전투 중이었다면 항복으로 처리한다.
+    // 전투 중이었다면 항복으로 처리한다. 2:2에서는 팀원이 나간 것이라 남은 사람도 진다.
     // 남은 플레이어는 방장이 되어 결과 화면에 남고, 나가기를 고르면 방이 닫힌다.
     private static void LeaveBattle(GameRoom room, ClientSession remaining)
     {
@@ -309,7 +320,7 @@ partial class RoomManager
         if (!room.BattleOver)
         {
             room.BattleOver = true;
-            remaining.QueueMessage("BATTLE_END WIN LEFT");
+            remaining.QueueMessage(room.Mode == RoomMode.DoubleAi ? "BATTLE_END LOSE LEFT" : "BATTLE_END WIN LEFT");
             Console.WriteLine($"방 {room.Id} 전투 종료 (상대 퇴장)");
         }
         else

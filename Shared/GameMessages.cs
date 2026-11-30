@@ -30,6 +30,15 @@ public sealed record TeamMemberView(PokemonView Pokemon, MoveView[] Moves);
 public sealed record MegaFormView(int PokemonId, string Name);
 // FieldEffects는 화면 표시용 문구이며, Weather와 Terrain은 현재 적용된 날씨·필드 코드다.
 // SideEffects / OpponentSideEffects: 내 편·상대 편에만 걸린 효과. 예: ["리플렉터 (4턴)", "스텔스록", "압정뿌리기 2층"]
+// 2:2 화면 정보 (DOUBLE_STATE). 받는 플레이어 기준이다.
+// Team: 내 포켓몬 3마리, MyActive: Team에서 지금 나와 있는 번호(내 포켓몬이 모두 쓰러졌으면 null),
+// MySlot: 우리 편에서 내 자리(0 방장, 1 참가자). Allies[0]·[1] = 방장·참가자 자리, Opponents[0]·[1] = 상대 왼쪽·오른쪽.
+// MoveTargets: 지금 나와 있는 내 포켓몬의 기술 순서대로 대상 종류(PokéAPI move_targets: selected-pokemon, all-opponents 등)
+public sealed record DoubleSlotView(PokemonView? Pokemon, string Owner);   // Owner: 닉네임 또는 "AI". 빈 자리는 Pokemon이 null
+public sealed record DoubleBattleView(TeamMemberView[] Team, int MySlot, int? MyActive,
+    DoubleSlotView[] Allies, DoubleSlotView[] Opponents, string[] FieldEffects, string[] MoveTargets,
+    bool CanMegaEvolve = false, string? Weather = null, string? Terrain = null, MegaFormView[]? MegaForms = null,
+    string[]? SideEffects = null, string[]? OpponentSideEffects = null);
 public sealed record BattleView(TeamMemberView[] Team, int Active, PokemonView Opponent, string[] FieldEffects,
     bool CanMegaEvolve = false, string? Weather = null, string? Terrain = null, MegaFormView[]? MegaForms = null,
     string[]? SideEffects = null, string[]? OpponentSideEffects = null);

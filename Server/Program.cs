@@ -3,6 +3,7 @@ using System.Text;
 using System.Net;
 using System.Net.Sockets;
 using System.Collections.Concurrent;
+using Pokemon.Protocol;
 
 class Program
 {
@@ -20,14 +21,19 @@ class Program
         // db 조회 및 게임 데이터 목록 생성
         string databasePath = Path.Combine(AppContext.BaseDirectory, "resources", "db", "Pokemon.db");
         GameData data = GameData.Load(databasePath);
-        // 사용: Server.exe [포트] [--seed 정수] [--action-seconds 초]. 두 옵션은 테스트용이다.
+        // 사용: Server.exe [포트] [--seed 정수] [--action-seconds 초] [--ai-team JSON파일]. 세 옵션은 테스트용이다.
         // 시드가 있으면 방마다 무작위가 고정되고, --action-seconds는 턴마다 행동 선택 제한시간을 바꾼다.
-        int? Option(string name)
+        // --ai-team은 2:2 AI의 포켓몬 6마리를 PokemonSelection 배열로 고정한다(기술은 배우는지 확인하지 않음).
+        string? TextOption(string name)
         {
             int index = Array.IndexOf(args, name);
-            return index >= 0 && index + 1 < args.Length ? int.Parse(args[index + 1]) : null;
+            return index >= 0 && index + 1 < args.Length ? args[index + 1] : null;
         }
-        var rooms = new RoomManager(data, Option("--seed"), Option("--action-seconds") ?? RoomManager.ActionTimeLimitSeconds);
+        int? Option(string name) => TextOption(name) is string text ? int.Parse(text) : null;
+        PokemonSelection[]? aiTeam = TextOption("--ai-team") is string aiTeamPath
+            ? System.Text.Json.JsonSerializer.Deserialize<PokemonSelection[]>(File.ReadAllText(aiTeamPath)) : null;
+        var rooms = new RoomManager(data, Option("--seed"), Option("--action-seconds") ?? RoomManager.ActionTimeLimitSeconds,
+            aiTeam);
         _ = rooms.RunTimersAsync();     // 선택 제한시간 확인
         Console.WriteLine(
             $"Loaded {data.PokemonById.Count} Pokemon, {data.TypesById.Count} types, " +

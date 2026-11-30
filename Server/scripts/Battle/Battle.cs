@@ -42,8 +42,11 @@ sealed partial class Battle
     public void Send(BattleSide side, string message)
     {
         foreach (BattlePlayer player in side.Players)
-            player.Session?.QueueMessage(message);
+            Send(player, message);
     }
+
+    // 플레이어 한 명에게만 보낸다 (2:2의 자기 자리 기준 화면·안내)
+    public void Send(BattlePlayer player, string message) => player.Session?.QueueMessage(message);
 
     // 새 턴을 시작한다. 난동 기술·2턴 기술의 공격 턴·반동으로 쉬는 턴인 포켓몬은 행동을 자동으로 정한다(LOCKED).
     public void BeginTurn()

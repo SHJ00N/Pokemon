@@ -14,10 +14,16 @@ partial class RoomManager
     }
 
     // slot: 출전 중인 포켓몬이 현재 사용할 수 있는 기술 목록에서 몇 번째인지
-    public void UseMove(ClientSession session, int slot, bool megaEvolve = false, int? megaFormId = null)
+    // target: 2:2에서 고른 대상(1·2 상대 왼쪽·오른쪽, 3 아군). 1:1에서는 쓰지 않는다.
+    public void UseMove(ClientSession session, int slot, bool megaEvolve = false, int? megaFormId = null, int? target = null)
     {
         lock (roomsLock)
         {
+            if (IsDoubleRoom(session))
+            {
+                UseMoveDouble(session, slot, megaEvolve, megaFormId, target);
+                return;
+            }
             if (!TryGetBattle(session, out GameRoom room, out Battle battle, out BattleSlot me, out BattleSlot other) ||
                 room.BattleOver || me.MustSwitch || other.MustSwitch || me.HasChosen ||
                 me.SwitchingMidTurn || other.SwitchingMidTurn)
@@ -26,41 +32,9 @@ partial class RoomManager
                 return;
             }
 
-            PokemonInfo? megaForm = null;
-            if (megaEvolve)
-            {
-                var options = battle.GetMegaForms(me);
-                if (options.Count == 0)
-                {
-                    session.QueueMessage("ERROR 지금은 메가진화할 수 없습니다.");
-                    return;
-                }
-                megaForm = options.FirstOrDefault(form => megaFormId == null || form.Id == megaFormId);
-                if (megaForm == null)
-                {
-                    session.QueueMessage("ERROR 현재 포켓몬이 메가진화할 수 있는 폼을 선택하세요.");
-                    return;
-                }
-            }
-
-            if (slot < 1 || slot > me.Current.Moves.Length)
-            {
-                session.QueueMessage("ERROR 현재 포켓몬의 기술 목록에 있는 슬롯을 선택하세요.");
+            if (!TryChooseMegaForm(session, battle, me, megaEvolve, megaFormId, out PokemonInfo? megaForm) ||
+                !TryChooseMove(session, battle, me, slot))
                 return;
-            }
-
-            // PP가 부족하거나 효과로 막힌 기술은 고를 수 없다.
-            // 쓸 수 있는 기술이 하나도 없으면 어느 기술을 골라도 발버둥을 쓴다.
-            me.Struggling = false;
-            if (battle.MoveBlockedBy(me, slot) is string cause)
-            {
-                if (!battle.MustStruggle(me))
-                {
-                    session.QueueMessage($"ERROR {cause} 때문에 {Battle.WithJosa(me.Current.Moves[slot - 1].Move.Name, "을", "를")} 쓸 수 없습니다.");
-                    return;
-                }
-                me.Struggling = true;
-            }
 
             me.ChosenMove = slot;
             me.ChosenMegaForm = megaForm;
@@ -69,11 +43,66 @@ partial class RoomManager
         }
     }
 
+    // 메가진화를 골랐으면 그 폼을 찾는다. 할 수 없으면 ERROR를 보내고 false (1:1·2:2 공용)
+    private static bool TryChooseMegaForm(ClientSession session, Battle battle, BattleSlot me, bool megaEvolve,
+        int? megaFormId, out PokemonInfo? megaForm)
+    {
+        megaForm = null;
+        if (!megaEvolve)
+            return true;
+        var options = battle.GetMegaForms(me);
+        if (options.Count == 0)
+        {
+            session.QueueMessage("ERROR 지금은 메가진화할 수 없습니다.");
+            return false;
+        }
+        megaForm = options.FirstOrDefault(form => megaFormId == null || form.Id == megaFormId);
+        if (megaForm != null)
+            return true;
+        session.QueueMessage("ERROR 현재 포켓몬이 메가진화할 수 있는 폼을 선택하세요.");
+        return false;
+    }
+
+    // 고른 기술 슬롯을 확인한다. PP가 부족하거나 효과로 막힌 기술은 고를 수 없고,
+    // 쓸 수 있는 기술이 하나도 없으면 어느 기술을 골라도 발버둥을 쓴다(Struggling). 안 되면 ERROR를 보내고 false
+    private static bool TryChooseMove(ClientSession session, Battle battle, BattleSlot me, int slot)
+    {
+        if (slot < 1 || slot > me.Current.Moves.Length)
+        {
+            session.QueueMessage("ERROR 현재 포켓몬의 기술 목록에 있는 슬롯을 선택하세요.");
+            return false;
+        }
+        me.Struggling = false;
+        if (battle.MoveBlockedBy(me, slot) is string cause)
+        {
+            if (!battle.MustStruggle(me))
+            {
+                session.QueueMessage($"ERROR {cause} 때문에 {Battle.WithJosa(me.Current.Moves[slot - 1].Move.Name, "을", "를")} 쓸 수 없습니다.");
+                return false;
+            }
+            me.Struggling = true;
+        }
+        return true;
+    }
+
+    // 지금 나와 있는 포켓몬을 스스로 교체할 수 없는 이유. 없으면 null (1:1·2:2 공용)
+    private static string? SwitchBlockedBy(Battle battle, BattleSlot me) =>
+        me.Current.Ingrained ? "뿌리를 박고 있어서 교체할 수 없습니다."
+        : me.Current.SkyDropped ? "상대의 프리폴에 붙잡혀 있어서 교체할 수 없습니다."
+        : battle.FairyLockTurns > 0 ? "페어리록 때문에 이번 턴에는 교체할 수 없습니다."
+        : battle.IsTrapped(me) ? "상대에게 붙잡혀 있어서 교체할 수 없습니다."
+        : null;
+
     // teamSlot: 교체할 팀 번호 (1~3)
     public void SwitchPokemon(ClientSession session, int teamSlot)
     {
         lock (roomsLock)
         {
+            if (IsDoubleRoom(session))
+            {
+                SwitchDouble(session, teamSlot);
+                return;
+            }
             if (!TryGetBattle(session, out GameRoom room, out Battle battle, out BattleSlot me, out BattleSlot other) ||
                 room.BattleOver)
             {
@@ -114,24 +143,9 @@ partial class RoomManager
                 session.QueueMessage("ERROR 지금은 교체할 수 없습니다.");
                 return;
             }
-            if (me.Current.Ingrained)
+            if (SwitchBlockedBy(battle, me) is string reason)
             {
-                session.QueueMessage("ERROR 뿌리를 박고 있어서 교체할 수 없습니다.");
-                return;
-            }
-            if (me.Current.SkyDropped)
-            {
-                session.QueueMessage("ERROR 상대의 프리폴에 붙잡혀 있어서 교체할 수 없습니다.");
-                return;
-            }
-            if (battle.FairyLockTurns > 0)
-            {
-                session.QueueMessage("ERROR 페어리록 때문에 이번 턴에는 교체할 수 없습니다.");
-                return;
-            }
-            if (battle.IsTrapped(me))
-            {
-                session.QueueMessage("ERROR 상대에게 붙잡혀 있어서 교체할 수 없습니다.");
+                session.QueueMessage("ERROR " + reason);
                 return;
             }
 
@@ -146,6 +160,11 @@ partial class RoomManager
     {
         lock (roomsLock)
         {
+            if (IsDoubleRoom(session))
+            {
+                SurrenderDouble(session);
+                return;
+            }
             if (!TryGetBattle(session, out GameRoom room, out Battle battle, out BattleSlot me, out BattleSlot other) || room.BattleOver)
             {
                 session.QueueMessage("ERROR 지금은 항복할 수 없습니다.");
