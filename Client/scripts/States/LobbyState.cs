@@ -21,7 +21,7 @@ sealed class LobbyState : ClientState
         ? DescribeRoomList()
         : viewingRanking
             ? DescribeRanking()
-            : "\n[로비] 1. 방 만들기 (1:1) 2. 2:2 AI 방 만들기 3. 방 목록 4. 랭킹 5. 종료");
+            : "\n[로비]  1. 방 만들기 (1:1)    2. 2:2 AI 방 만들기    3. 방 목록    4. 랭킹    5. 종료");
 
     // 2:2 AI 대전 최고 연승 순위 (1승 = 1점)
     private string DescribeRanking()

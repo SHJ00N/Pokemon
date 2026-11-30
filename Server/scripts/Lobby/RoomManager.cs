@@ -46,7 +46,8 @@ partial class RoomManager
                 data.MegaFormsByBaseId.ContainsKey(p.Id))).ToArray();
         // 기술은 고를 수 있는 폼이 배우는 것만 보낸다 (Z기술·다이맥스기 등은 빠진다).
         var learnable = pokemon.SelectMany(p => p.LearnableMoveIds).ToHashSet();
-        var moves = data.MovesById.Values.Where(m => learnable.Contains(m.Id)).OrderBy(m => m.Id).Select(m => Battle.GetMove(data, m)).ToArray();
+        var moves = data.MovesById.Values.Where(m => learnable.Contains(m.Id)).OrderBy(m => m.Id)
+            .Select(m => Battle.GetMove(data, m) with { Category = m.Category }).ToArray();
         // 게임마다 같은 목록을 보내므로 서버 시작 시 한 번만 압축해 둔다.
         catalogMessage = "POKEMON_CATALOG " + CatalogCodec.Encode(new PokemonCatalogResponse(pokemon, moves), out int jsonBytes);
         CatalogJsonBytes = jsonBytes;

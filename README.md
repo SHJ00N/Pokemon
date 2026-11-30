@@ -136,7 +136,7 @@ dotnet run --project Client -- 192.168.0.10 5050     # 다른 컴퓨터의 서�
 | `LEFT` | 자신의 퇴장 완료. `LobbyState`로 전환 |
 | `ROOM_CLOSED` | 방 안이나 포켓몬 선택 중에 호스트가 나가서 방 종료. 참여자는 `LobbyState`로 전환 |
 | `GAME_STARTED` | 두 플레이어 모두 준비 완료. `InGameState`로 전환. 포켓몬·기술 선택 제한시간 5분(300초) 시작 |
-| `POKEMON_CATALOG <Base64>` | 포켓몬·타입·기술·배울 수 있는 기술 목록. JSON을 Brotli로 압축하고 Base64로 바꾼 한 줄(아래 "포켓몬 목록 압축") |
+| `POKEMON_CATALOG <Base64>` | 포켓몬·타입·기술·배울 수 있는 기술 목록. 기술에는 분류(`MoveView.Category`: 물리·특수·변화)가 있어 기술 선택 화면의 PP 옆에 표시(전투 화면 정보에는 넣지 않음). JSON을 Brotli로 압축하고 Base64로 바꾼 한 줄(아래 "포켓몬 목록 압축") |
 | `SELECTION_ACCEPTED` | 자신의 포켓몬·기술 선택 승인 |
 | `BATTLE_STATE {JSON}` | 전투 화면 정보(`BattleView`). 내 팀 3마리(HP·기술), 출전 번호, 상대 출전 포켓몬, 날씨·필드·공간 효과와 남은 턴(`FieldEffects`, 예: `["날씨: 비 (4턴)", "트릭룸 (2턴)"]`), 내 편·상대 편에만 걸린 효과(`SideEffects`·`OpponentSideEffects`, 예: `["리플렉터 (4턴)", "스텔스록", "압정뿌리기 2층"]`), 지금 고를 수 있는 메가진화 폼(`MegaForms`). 첫 수신 시 전투 화면으로 전환하고, 교체·각 공격·턴 끝 처리 후의 중간 결과를 각각 전송 |
 | `DOUBLE_STATE {JSON}` | 2:2 전투 화면 정보(`DoubleBattleView`): 내 팀 3마리, 우리 편 두 자리·상대 두 자리(`DoubleSlotView`, 빈 자리는 포켓몬 없음), 내 자리, 내 포켓몬 기술의 대상 종류(`MoveTargets`). 2:2에서는 `BATTLE_STATE` 대신 보냄. 메가진화 순간은 `DOUBLE_MEGA SELF|OPPONENT {JSON}` |

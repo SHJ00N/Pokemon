@@ -1,8 +1,12 @@
+using System.Text.Json.Serialization;
+
 namespace Pokemon.Protocol;
 
 public sealed record TypeView(int TypeId, string Name, string ColorRgb);
+// Category: 물리·특수·변화. 포켓몬 목록(POKEMON_CATALOG)에만 넣고, 전투 화면 정보에서는 null이라 JSON에 쓰지 않는다.
 public sealed record MoveView(int MoveId, string Name, TypeView Type, int? Power, int? Accuracy,
-    int? Pp = null, int? MaxPp = null, bool BlockedByGravity = false);
+    int? Pp = null, int? MaxPp = null, bool BlockedByGravity = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Category = null);
 // 변신으로 표시할 그림의 폼 번호와, 그 그림이 없을 때 쓸 종 번호
 public sealed record PokemonAppearance(int PokemonId, int SpeciesId);
 // PokemonId: 폼 번호 (기본 폼은 전국도감 번호, 리전폼 등은 10001 이후). SpeciesId: 전국도감 번호

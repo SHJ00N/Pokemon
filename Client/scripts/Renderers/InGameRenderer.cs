@@ -131,13 +131,13 @@ static class InGameRenderer
         TypeColorRenderer.WriteColored(DisplayName(pokemon), SelectedPokemonColor);
         // 조사는 마지막 한글(폼 이름이 있으면 폼 이름)에 맞춘다.
         TextRenderer.WriteLine($"{TextRenderer.Josa(pokemon.FormName ?? pokemon.Name, "이", "가")} 배울 수 있는 기술 목록");
-        TextRenderer.WriteLine($"번호 타입    {TextRenderer.FitToWidth(nameHeader, nameWidth)} 위력 명중률   PP");
+        TextRenderer.WriteLine($"번호 타입    {TextRenderer.FitToWidth(nameHeader, nameWidth)} 위력 명중률   PP  분류");
         foreach (MoveView move in moves)
         {
             TextRenderer.Write($"{move.MoveId,3}. ");
             TypeColorRenderer.WriteMarker(move.Type.ColorRgb);
             TextRenderer.Write(TextRenderer.FitToWidth(move.Type.Name, 6));
-            TextRenderer.WriteLine($" {TextRenderer.FitToWidth(move.Name, nameWidth)} {move.Power?.ToString() ?? "-",4} {move.Accuracy?.ToString() ?? "-",6} {move.MaxPp?.ToString() ?? "-",4}");
+            TextRenderer.WriteLine($" {TextRenderer.FitToWidth(move.Name, nameWidth)} {move.Power?.ToString() ?? "-",4} {move.Accuracy?.ToString() ?? "-",6} {move.MaxPp?.ToString() ?? "-",4}  {move.Category ?? "-"}");
         }
     }
 
