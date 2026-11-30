@@ -15,7 +15,7 @@ sealed class DoubleBattleState : ClientState
     // Target: 기술을 고른 뒤 대상 고르기, Out: 내 포켓몬이 모두 쓰러져 팀원을 지켜보는 중
     private enum DoubleMenu { Waiting, Main, Fight, Target, MegaForm, Switch, ForcedSwitch, MoveSwitch, Surrender, Out }
 
-    private readonly PokemonCatalogResponse catalog;   // 재도전할 때 포켓몬 선택 화면에 다시 넘긴다
+    private readonly PokemonCatalogResponse catalog;   // 진 뒤 재도전할 때 포켓몬 선택 화면에 다시 넘긴다
     private DoubleBattleView view;
     private readonly List<string> log = new();
     private DoubleMenu menu = DoubleMenu.Waiting;
@@ -24,6 +24,8 @@ sealed class DoubleBattleState : ClientState
     private int pendingMove;                     // 대상을 고르는 중인 기술 번호(1부터)
     private MegaFormView? selectedMegaForm;
     private string? result;                      // "WIN", "LOSE", "DRAW"
+    private string endNotice = "";               // 결과 안내 (STREAK를 받으면 연승을 덧붙인다)
+    private int streak;                          // 이번 도전에서 이긴 판 수 (1승 = 1점)
     private long? deadline;
     private int? shownSeconds;
 
@@ -63,7 +65,8 @@ sealed class DoubleBattleState : ClientState
         }
     }
 
-    private string Prompt() => result != null ? "1. 재도전 2. 나가기: " : menu switch
+    // 이기면 같은 팀으로 다음 전투(진행하기), 지거나 비기면 포켓몬부터 다시 고르는 재도전
+    private string Prompt() => result == "WIN" ? "1. 진행하기 2. 나가기: " : result != null ? "1. 재도전 2. 나가기: " : menu switch
     {
         DoubleMenu.Main => "행동을 선택하세요. 1. 싸운다 2. 교체 3. 항복: ",
         DoubleMenu.Fight => "기술 번호를 선택하세요(0 : 취소): ",
@@ -176,8 +179,31 @@ sealed class DoubleBattleState : ClientState
             deadline = Environment.TickCount64 + ActionTimeLimitSeconds * 1000L;
             return this;
         }
+        if (message.StartsWith("STREAK ") && int.TryParse(message[7..], out int wins))
+        {
+            streak = wins;
+            Notification = result == "WIN"
+                ? $"{endNotice} {streak}연승! (+1점) 1. 진행하기를 고르면 같은 팀으로 다음 전투를 합니다."
+                : $"{endNotice} 이번 도전 기록: {streak}연승";
+            return this;
+        }
+        if (message.StartsWith("NEXT_BATTLE "))
+        {
+            // 같은 팀, HP·PP 모두 회복. 새 AI 팀의 첫 DOUBLE_STATE가 곧 온다.
+            result = null;
+            log.Clear();
+            menu = DoubleMenu.Waiting;
+            Notification = $"{message[12..]}번째 전투! 같은 팀으로 새 AI와 싸웁니다. (HP·PP 회복, 현재 {streak}연승)";
+            return this;
+        }
         switch (message)
         {
+            case "CONTINUE_REQUESTED":
+                Notification = "진행하기를 골랐습니다. 팀원을 기다립니다.";
+                return this;
+            case "PLAYER_CONTINUE":
+                Notification = "팀원이 진행하기를 골랐습니다. 1. 진행하기를 고르면 다음 전투가 시작됩니다.";
+                return this;
             case "REMATCH_REQUESTED":
                 Notification = "재도전을 신청했습니다. 팀원을 기다립니다.";
                 return this;
@@ -191,7 +217,7 @@ sealed class DoubleBattleState : ClientState
                 Notification = "방에서 나왔습니다.";
                 return ChangeState(new LobbyState());
             case "PLAYER_LEFT":
-                Notification = "팀원이 나갔습니다. 재도전은 할 수 없습니다.";
+                Notification = "팀원이 나갔습니다. 더 진행할 수 없습니다.";
                 return this;
         }
         if (message.StartsWith("ERROR ") && menu == DoubleMenu.Waiting && result == null)
@@ -206,7 +232,7 @@ sealed class DoubleBattleState : ClientState
         result = parts[1];
         menu = DoubleMenu.Waiting;
         deadline = null;
-        Notification = (parts[1], parts.Length < 3 ? "" : parts[2]) switch
+        Notification = endNotice = (parts[1], parts.Length < 3 ? "" : parts[2]) switch
         {
             ("WIN", _) => "승리! AI를 모두 쓰러뜨렸습니다.",
             (_, "SURRENDER") => "우리 편이 항복했습니다.",
@@ -223,9 +249,9 @@ sealed class DoubleBattleState : ClientState
         Notification = null;
         if (result != null)
         {
-            if (input == "1") await writer.WriteLineAsync("REMATCH");
+            if (input == "1") await writer.WriteLineAsync(result == "WIN" ? "CONTINUE" : "REMATCH");
             else if (input == "2") await writer.WriteLineAsync("LEAVE");
-            else Notification = "1. 재도전 2. 나가기 중에서 선택하세요.";
+            else Notification = result == "WIN" ? "1. 진행하기 2. 나가기 중에서 선택하세요." : "1. 재도전 2. 나가기 중에서 선택하세요.";
             return true;
         }
         int.TryParse(input, out int number);

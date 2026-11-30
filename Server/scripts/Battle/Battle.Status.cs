@@ -31,7 +31,7 @@ partial class Battle
     private static readonly HashSet<int> StatusCureMoveIds = [HealBellMoveId, AromatherapyMoveId, PsychoShiftMoveId, RefreshMoveId];
 
     // 싱글배틀에서 실패하는 기술: 날따름, 분노가루, 도우미, 사이드체인지, 아로마미스트, 자기장조작, 당신먼저, 순서미루기
-    private static readonly HashSet<int> FailingMoveIds = [266, 476, 270, 502, 597, 602, 495, 511];
+    internal static readonly HashSet<int> FailingMoveIds = [266, 476, 270, 502, 597, 602, 495, 511];
 
     // 잠꼬대: 잠든 동안 자신의 다른 기술 하나를 무작위로 쓴다.
     private const int SleepTalkMoveId = 214;

@@ -22,6 +22,8 @@ partial class RoomManager
     private readonly int? seed;                     // 있으면 방마다 new Random(seed + 방 번호)
     private readonly int actionTimeLimitSeconds;    // 턴마다 행동 선택 제한시간. 테스트에서만 기본값(60초)을 바꾼다.
     private readonly PokemonSelection[]? fixedAiTeam; // 테스트용: 2:2 AI 팀을 이 6마리로 고정 (--ai-team)
+    // 2:2 AI 대전 최고 연승 랭킹 (서버 실행 폴더의 ranking.json)
+    private readonly Ranking ranking = new(Path.Combine(AppContext.BaseDirectory, "ranking.json"));
 
     public RoomManager(GameData data, int? seed = null, int actionTimeLimitSeconds = ActionTimeLimitSeconds,
         PokemonSelection[]? fixedAiTeam = null)

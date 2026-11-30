@@ -18,6 +18,7 @@ partial class RoomManager
             new BattlePlayer(room.Guest!, Enumerable.Range(hostTeam.Length, guestTeam.Length).ToArray())
         ];
         BattlePokemon[] aiTeam = AiTeamBuilder.Build(data, room.Random, fixedAiTeam);
+        Console.WriteLine($"방 {room.Id} AI 팀: {string.Join(", ", aiTeam.Select(p => $"{p.Info.Name}#{p.Info.Id}"))}");
         var ai = new BattleSide([new BattlePlayer(null, Enumerable.Range(0, aiTeam.Length).ToArray())], aiTeam, slotsPerPlayer: 2);
         Battle battle = room.Battle = new Battle(data, room.Random, new BattleSide(players, ours), ai);
         battle.SendBattleState();
@@ -121,6 +122,48 @@ partial class RoomManager
             ProceedDouble(room, battle.ResolveTurn());
     }
 
+    // 이긴 뒤 진행하기: 둘 다 고르면 처음에 고른 포켓몬·기술로 다시 만들어(HP·PP·상태이상·랭크·메가진화가 처음 상태)
+    // 새 AI 팀과 다음 전투를 시작한다. NEXT_BATTLE <몇 번째 전투>
+    public void ContinueDouble(ClientSession session)
+    {
+        lock (roomsLock)
+        {
+            if (session.RoomId is not int roomId || !rooms.TryGetValue(roomId, out GameRoom? room) ||
+                room.Mode != RoomMode.DoubleAi || !room.BattleOver || !room.LastBattleWon ||
+                room.Guest == null || room.HostTeam is not { } hostTeam || room.GuestTeam is not { } guestTeam)
+            {
+                session.QueueMessage("ERROR 지금은 다음 전투로 넘어갈 수 없습니다.");
+                return;
+            }
+            bool isHost = room.Host.Id == session.Id;
+            if (isHost ? room.HostContinue : room.GuestContinue)
+            {
+                session.QueueMessage("ERROR 이미 진행하기를 골랐습니다.");
+                return;
+            }
+            if (isHost) room.HostContinue = true;
+            else room.GuestContinue = true;
+            if (!room.HostContinue || !room.GuestContinue)
+            {
+                session.QueueMessage("CONTINUE_REQUESTED");
+                (isHost ? room.Guest : room.Host).QueueMessage("PLAYER_CONTINUE");
+                return;
+            }
+
+            room.HostContinue = room.GuestContinue = room.LastBattleWon = room.BattleOver = false;
+            room.Host.QueueMessage($"NEXT_BATTLE {room.Streak + 1}");
+            room.Guest.QueueMessage($"NEXT_BATTLE {room.Streak + 1}");
+            Console.WriteLine($"방 {room.Id} 2:2 다음 전투 ({room.Streak + 1}번째)");
+            StartDoubleBattle(room, hostTeam, guestTeam);
+        }
+    }
+
+    public void SendRanking(ClientSession session)
+    {
+        lock (roomsLock)
+            session.QueueMessage("RANKING " + System.Text.Json.JsonSerializer.Serialize(ranking.Top(10)));
+    }
+
     // 한 사람이 항복하면 우리 편 전체가 진다.
     private void SurrenderDouble(ClientSession session)
     {
@@ -144,11 +187,21 @@ partial class RoomManager
             {
                 case TurnProgress.Over:
                     room.BattleOver = true;
+                    room.LastBattleWon = battle.Outcome == BattleOutcome.HostWins;
+                    if (room.LastBattleWon)
+                    {
+                        // 1승 = 1점. 이길 때마다 두 사람의 최고 연승을 바로 기록해 둔다(도중에 나가도 남도록).
+                        room.Streak++;
+                        ranking.Record(room.Host.Nickname, room.Streak);
+                        if (room.Guest != null)
+                            ranking.Record(room.Guest.Nickname, room.Streak);
+                    }
                     battle.Send(battle.HostSide, battle.Outcome switch
                     {
                         BattleOutcome.HostWins => "BATTLE_END WIN", BattleOutcome.GuestWins => "BATTLE_END LOSE", _ => "BATTLE_END DRAW"
                     });
-                    Console.WriteLine($"방 {room.Id} 2:2 전투 종료");
+                    battle.Send(battle.HostSide, $"STREAK {room.Streak}");
+                    Console.WriteLine($"방 {room.Id} 2:2 전투 종료 (연승 {room.Streak})");
                     return;
 
                 case TurnProgress.AwaitingMidTurnSwitch:

@@ -7,6 +7,11 @@ sealed class LobbyState : ClientState
             rooms.SendRoomList(session);
             return true;
         }
+        if (text == "RANKING")   // 2:2 AI 대전 최고 연승 상위 10명
+        {
+            rooms.SendRanking(session);
+            return true;
+        }
 
         if (!int.TryParse(text, out int command))
         {

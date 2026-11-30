@@ -14,10 +14,28 @@ sealed class LobbyState : ClientState
 
     private bool browsing;              // 방 목록 화면
     private RoomSummary[]? roomList;    // 마지막으로 받은 방 목록. 받는 중이면 null
+    private bool viewingRanking;        // 2:2 AI 대전 랭킹 화면
+    private RankingEntry[]? ranking;    // 마지막으로 받은 랭킹. 받는 중이면 null
 
     protected override string Menu => Logo + (browsing
         ? DescribeRoomList()
-        : "\n[로비] 1. 방 만들기 (1:1) 2. 2:2 AI 방 만들기 3. 방 목록 4. 종료");
+        : viewingRanking
+            ? DescribeRanking()
+            : "\n[로비] 1. 방 만들기 (1:1) 2. 2:2 AI 방 만들기 3. 방 목록 4. 랭킹 5. 종료");
+
+    // 2:2 AI 대전 최고 연승 순위 (1승 = 1점)
+    private string DescribeRanking()
+    {
+        if (ranking == null)
+            return "\n[랭킹] 불러오는 중...";
+
+        var text = new StringBuilder("\n[2:2 AI 대전 랭킹 - 최고 연승]  Enter: 새로고침  0: 뒤로\n");
+        if (ranking.Length == 0)
+            text.Append("\n  아직 기록이 없습니다. 2:2 AI 대전에서 이겨 보세요.\n");
+        for (int index = 0; index < ranking.Length; index++)
+            text.Append($"\n {index + 1,2}. {TextRenderer.FitToWidth(ranking[index].Nickname, 20)} {ranking[index].BestStreak}연승");
+        return text.Append("\n\n입력: ").ToString();
+    }
 
     private static bool CanJoin(RoomSummary room) => room.PlayerCount < 2 && !room.InGame;
 
@@ -50,6 +68,13 @@ sealed class LobbyState : ClientState
             return this;
         }
 
+        if (message.StartsWith("RANKING "))
+        {
+            ranking = JsonSerializer.Deserialize<RankingEntry[]>(message[8..])
+                ?? throw new InvalidDataException("랭킹을 해석할 수 없습니다.");
+            return this;
+        }
+
         if (message.StartsWith("CREATED ") || message.StartsWith("JOINED "))
         {
             string[] parts = message.Split(' ', 3, StringSplitOptions.RemoveEmptyEntries);
@@ -77,6 +102,19 @@ sealed class LobbyState : ClientState
             await HandleRoomListInput(input, writer);
             return true;
         }
+        if (viewingRanking)
+        {
+            if (input == "0")
+            {
+                viewingRanking = false;
+                ranking = null;
+            }
+            else if (input.Length == 0)
+                await RequestRanking(writer);
+            else
+                Notification = "Enter: 새로고침  0: 뒤로";
+            return true;
+        }
 
         switch (input)
         {
@@ -89,9 +127,13 @@ sealed class LobbyState : ClientState
                 await RequestRoomList(writer);
                 break;
             case "4":
+                viewingRanking = true;
+                await RequestRanking(writer);
+                break;
+            case "5":
                 return false;
             default:
-                Notification = "1, 2, 3, 4 중에서 선택하세요.";
+                Notification = "1, 2, 3, 4, 5 중에서 선택하세요.";
                 break;
         }
 
@@ -115,6 +157,12 @@ sealed class LobbyState : ClientState
             Notification = "게임 중이거나 가득 찬 방입니다. Enter를 눌러 목록을 새로고침하세요.";
         else
             await writer.WriteLineAsync(roomList[number - 1].RoomId.ToString());   // 방 입장
+    }
+
+    private async Task RequestRanking(StreamWriter writer)
+    {
+        ranking = null;
+        await writer.WriteLineAsync("RANKING");
     }
 
     private async Task RequestRoomList(StreamWriter writer)

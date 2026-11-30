@@ -67,6 +67,8 @@ internal sealed class GameData
     public FrozenDictionary<(int AttackTypeId, int DefendTypeId), double> EffectivenessByType { get; } // 타입 상성 테이블
 
     public FrozenDictionary<int, FrozenSet<int>> LearnableMovesByPokemonId { get; } // 배우는 기술 목록 테이블
+    // 진화 관계: 폼 번호 → 진화한 폼 번호들 (PokemonEvolution). 2:2 AI가 최종 진화체를 고를 때 쓴다.
+    public FrozenDictionary<int, int[]> EvolutionsByPokemonId { get; private init; } = FrozenDictionary<int, int[]>.Empty;
 
     private GameData(
         FrozenDictionary<int, PokemonInfo> pokemonById,
@@ -142,7 +144,28 @@ internal sealed class GameData
         var megaForms = LoadMegaForms(connection, pokemon);
         var megaRequiredMoves = LoadMegaRequiredMoves(connection, megaForms, moves);
         return new GameData(pokemon, types, moves, effectiveness, learnsets, statuses, statusEffects,
-            moveMeta, statChanges, flags, megaForms, megaRequiredMoves);
+            moveMeta, statChanges, flags, megaForms, megaRequiredMoves)
+        {
+            EvolutionsByPokemonId = LoadEvolutions(connection, pokemon)
+        };
+    }
+
+    private static FrozenDictionary<int, int[]> LoadEvolutions(SqliteConnection connection, FrozenDictionary<int, PokemonInfo> pokemon)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT from_pokemon_id, to_pokemon_id FROM PokemonEvolution ORDER BY from_pokemon_id, to_pokemon_id";
+        using var reader = command.ExecuteReader();
+        var evolutions = new Dictionary<int, List<int>>();
+        while (reader.Read())
+        {
+            int from = reader.GetInt32(0), to = reader.GetInt32(1);
+            if (!pokemon.ContainsKey(from) || !pokemon.ContainsKey(to))
+                throw new InvalidDataException($"진화 관계 {from} → {to}의 포켓몬이 없습니다.");
+            if (!evolutions.TryGetValue(from, out var targets))
+                evolutions.Add(from, targets = []);
+            targets.Add(to);
+        }
+        return evolutions.ToFrozenDictionary(pair => pair.Key, pair => pair.Value.ToArray());
     }
 
     // 두 타입의 상성 관계에 따른 데미지 배율

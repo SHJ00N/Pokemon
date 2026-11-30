@@ -26,6 +26,12 @@ class GameRoom
     public bool HostRematch { get; set; }
     public bool GuestRematch { get; set; }
 
+    // 2:2 AI 연승 도전: 이번 도전에서 이긴 판 수, 방금 끝난 판을 이겼는지, 진행하기를 골랐는지
+    public int Streak { get; set; }
+    public bool LastBattleWon { get; set; }
+    public bool HostContinue { get; set; }
+    public bool GuestContinue { get; set; }
+
     public GameRoom(int id, ClientSession host, Random random, RoomMode mode = RoomMode.Single)
     {
         Id = id;
@@ -41,5 +47,7 @@ class GameRoom
         BattleOver = false;
         TeamDeadline = ActionDeadline = null;
         HostRematch = GuestRematch = false;
+        Streak = 0;   // 재도전은 새 도전이다
+        LastBattleWon = HostContinue = GuestContinue = false;
     }
 }

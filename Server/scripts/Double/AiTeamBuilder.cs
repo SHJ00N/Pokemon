@@ -1,11 +1,16 @@
 using Pokemon.Protocol;
 
-// 2:2 AI 팀 만들기.
-// 1단계: 플레이어가 고를 수 있는 폼 중 서로 다른 종 6마리, 각자 배우는 기술 중 무작위 최대 4개.
-// (2단계에서 최종 진화체·메가 상태·기술 4개 규칙으로 바뀐다.)
+// 2:2 AI 팀 만들기 (설계: docs/design/2026-11-26-double-ai-battle.md 2절 "AI")
+// - 포켓몬: 플레이어가 고를 수 있는 폼 중 최종 진화체(고를 수 있는 폼으로 더 진화하지 않음), 한 팀에 같은 종 없음.
+//   전설·환상 포함. 메가진화할 수 있으면 메가 폼으로 나온다(리자몽·뮤츠는 X·Y 무작위, 레쿠쟈는 화룡점정을 가짐).
+// - 기술 4개: 자기 타입 공격 1, 약점 견제 공격 1, 변화기 1, 무작위 1.
+//   후보는 플레이어가 고를 수 있는 기술(6세대, Z·다이맥스 없음)에서 항상 실패하는 기술과 튀어오르기를 뺀 것.
+//   포켓몬이 실제로 배우는지와 상관없이 고른다.
 static class AiTeamBuilder
 {
     public const int TeamSize = 6;
+    private const int SplashMoveId = 150;
+    private const int StrongPower = 60;   // 공격 기술은 이 위력 이상을 먼저 고른다
 
     // fixedTeam: 테스트용 고정 팀 (--ai-team). 기술은 배우는지 확인하지 않는다.
     public static BattlePokemon[] Build(GameData data, Random random, PokemonSelection[]? fixedTeam)
@@ -14,20 +19,76 @@ static class AiTeamBuilder
             return fixedTeam.Select(p => new BattlePokemon(data.PokemonById[p.PokemonId],
                 p.MoveIds.Select(id => data.MovesById[id]).ToArray())).ToArray();
 
-        PokemonInfo[] candidates = data.PokemonById.Values.Where(RoomManager.IsTeamSelectable).OrderBy(p => p.Id).ToArray();
+        PokemonInfo[] selectable = data.PokemonById.Values.Where(RoomManager.IsTeamSelectable).OrderBy(p => p.Id).ToArray();
+        var selectableIds = selectable.Select(p => p.Id).ToHashSet();
+        PokemonInfo[] finals = selectable.Where(p =>
+            !data.EvolutionsByPokemonId.GetValueOrDefault(p.Id, []).Any(selectableIds.Contains)).ToArray();
+        PokemonMoveInfo[] pool = selectable.SelectMany(p => data.LearnableMovesByPokemonId[p.Id]).Distinct().Order()
+            .Select(id => data.MovesById[id])
+            .Where(move => !Battle.FailingMoveIds.Contains(move.Id) && move.Id != SplashMoveId && move.Id != Battle.StruggleMoveId)
+            .ToArray();
+
         var picked = new List<PokemonInfo>();
         while (picked.Count < TeamSize)
         {
-            PokemonInfo pick = candidates[random.Next(candidates.Length)];
+            PokemonInfo pick = finals[random.Next(finals.Length)];
             if (picked.All(p => p.SpeciesId != pick.SpeciesId))
                 picked.Add(pick);
         }
-        return picked.Select(info =>
+        return picked.Select(info => Create(data, random, info, pool)).ToArray();
+    }
+
+    private static BattlePokemon Create(GameData data, Random random, PokemonInfo info, PokemonMoveInfo[] pool)
+    {
+        // 메가진화할 수 있으면 메가 폼으로 만든다 (HP 종족값은 같다).
+        IReadOnlyList<PokemonInfo> megaForms = data.MegaFormsByBaseId.GetValueOrDefault(info.Id) ?? [];
+        PokemonInfo form = megaForms.Count == 0 ? info : megaForms[random.Next(megaForms.Count)];
+        int[] types = form.Type2Id is int second ? [form.Type1Id, second] : [form.Type1Id];
+        bool physical = form.BaseAttack >= form.BaseSpAttack;
+        var moves = new List<PokemonMoveInfo>();
+
+        // 1. 자기 타입 공격. 레쿠쟈처럼 메가진화에 필요한 기술이 있으면 그것을 넣는다.
+        if (data.MegaRequiredMoveByBaseId.TryGetValue(info.Id, out int required) && megaForms.Count > 0)
+            moves.Add(data.MovesById[required]);
+        else
+            AddFrom(moves, random, Prefer(pool.Where(move => IsAttack(move) && types.Contains(move.TypeId)), physical));
+
+        // 2. 약점 견제: 가장 크게 받는 약점 타입 중 하나를 골라, 그 타입에게 효과가 굉장한 타입의 공격
+        int[] allTypes = data.TypesById.Keys.Order().ToArray();
+        double Taken(int attackType) => types.Aggregate(1.0, (product, defend) => product * data.GetMultiplier(attackType, defend));
+        double worst = allTypes.Max(Taken);
+        if (worst >= 2)
         {
-            int[] moves = data.LearnableMovesByPokemonId[info.Id].Order().OrderBy(_ => random.Next())
-                .Take(PokemonSelection.MaxMoves).ToArray();
-            return new BattlePokemon(info, moves.Select(id => data.MovesById[id]).ToArray());
-        }).ToArray();
+            int[] weaknesses = allTypes.Where(type => Taken(type) == worst).ToArray();
+            int weakness = weaknesses[random.Next(weaknesses.Length)];
+            int[] counters = allTypes.Where(type => data.GetMultiplier(type, weakness) >= 2).ToArray();
+            AddFrom(moves, random, Prefer(pool.Where(move => IsAttack(move) && counters.Contains(move.TypeId)), physical));
+        }
+
+        // 3. 변화기, 4. 무작위. 앞에서 못 채운 칸도 무작위로 채운다.
+        AddFrom(moves, random, pool.Where(move => move.Category == "변화"));
+        while (moves.Count < PokemonSelection.MaxMoves)
+            AddFrom(moves, random, pool);
+        return new BattlePokemon(form, moves.ToArray());
+    }
+
+    private static bool IsAttack(PokemonMoveInfo move) => move.Category != "변화";
+
+    // 위력이 높고 포켓몬의 강한 공격(물리·특수)과 맞는 기술을 먼저, 없으면 조건을 하나씩 푼다.
+    private static IEnumerable<PokemonMoveInfo> Prefer(IEnumerable<PokemonMoveInfo> candidates, bool physical)
+    {
+        PokemonMoveInfo[] all = candidates.ToArray();
+        PokemonMoveInfo[] strong = all.Where(move => move.Power >= StrongPower).ToArray();
+        PokemonMoveInfo[] matching = strong.Where(move => (move.Category == "물리") == physical).ToArray();
+        return matching.Length > 0 ? matching : strong.Length > 0 ? strong : all;
+    }
+
+    // 아직 고르지 않은 후보 중 하나를 무작위로 더한다. 후보가 없으면 그대로 둔다.
+    private static void AddFrom(List<PokemonMoveInfo> moves, Random random, IEnumerable<PokemonMoveInfo> candidates)
+    {
+        PokemonMoveInfo[] left = candidates.Where(move => moves.All(chosen => chosen.Id != move.Id)).ToArray();
+        if (left.Length > 0 && moves.Count < PokemonSelection.MaxMoves)
+            moves.Add(left[random.Next(left.Length)]);
     }
 
     // 고정 팀이 6마리이고 포켓몬·기술 번호가 모두 DB에 있는지 서버를 켤 때 확인한다.

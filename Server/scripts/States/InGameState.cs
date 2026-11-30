@@ -76,6 +76,9 @@ sealed class InGameState : ClientState
             case "REMATCH":     // 결과 화면에서 재도전 신청
                 rooms.RequestRematch(session);
                 return true;
+            case "CONTINUE":    // 2:2 AI 대전에서 이긴 뒤 같은 팀으로 다음 전투 (둘 다 고르면 시작)
+                rooms.ContinueDouble(session);
+                return true;
             case "LEAVE":       // 방에서 나가기. 전투 중이면 항복으로 처리한다.
                 rooms.LeaveRoom(session, notify: true);
                 return true;

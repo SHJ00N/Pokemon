@@ -1,5 +1,6 @@
 # 2:2 AI 대전 테스트. 사용: python -I double_battle_test.py <Server.exe> <Pokemon.db> <결과 파일> <서버 코드 폴더>
 # 장면마다 서버를 --seed 11 --ai-team <파일>로 새로 띄운다. AI 팀을 고정하므로 AI 규칙(2단계)이 바뀌어도 결과가 같다.
+# 마지막 장면만 --ai-team 없이 띄워 AI 팀 규칙(최종 진화체·메가 폼)을 확인한다.
 import io, json, os, socket, sqlite3, subprocess, sys, time
 
 exe, db, out_path = sys.argv[1:4]
@@ -38,13 +39,25 @@ def stop_servers():
 
 import atexit; atexit.register(stop_servers)
 
-def start_server(ai_team):
+out_dir = os.path.dirname(os.path.abspath(out_path))
+server_log = os.path.join(out_dir, "double_server_log.txt")   # 서버 콘솔 출력 (AI 팀 확인용)
+# 랭킹은 서버 실행 폴더의 ranking.json에 쌓인다. 테스트마다 빈 랭킹에서 시작한다.
+ranking_path = os.path.join(os.path.dirname(os.path.abspath(exe)), "ranking.json")
+if os.path.exists(ranking_path):
+    os.remove(ranking_path)
+
+def start_server(ai_team, seed=11):
+    """ai_team이 None이면 AI 팀을 규칙대로 무작위로 만든다."""
     stop_servers()   # 같은 포트를 쓰므로 앞 장면의 서버를 먼저 끝낸다
-    team_path = os.path.join(os.path.dirname(os.path.abspath(out_path)), "double_ai_team.json")
-    with open(team_path, "w", encoding="utf-8") as f:
-        json.dump(ai_team, f)
-    server = subprocess.Popen([exe, str(port), "--seed", "11", "--ai-team", team_path],
-                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    args = [exe, str(port), "--seed", str(seed)]
+    if ai_team is not None:
+        team_path = os.path.join(out_dir, "double_ai_team.json")
+        with open(team_path, "w", encoding="utf-8") as f:
+            json.dump(ai_team, f)
+        args += ["--ai-team", team_path]
+    log = open(server_log, "w", encoding="utf-8")
+    server = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT)
+    log.close()
     servers.append(server)
     for _ in range(75):
         if server.poll() is not None:
@@ -94,9 +107,9 @@ class Player:
         self.send(command)
         return self.read_until(("ERROR",))[-1]
 
-def setup(ai_team, host_team, guest_team):
-    server = start_server(ai_team)
-    host, guest = Player("h"), Player("g")
+def setup(ai_team, host_team, guest_team, seed=11, names=("h", "g")):
+    server = start_server(ai_team, seed)
+    host, guest = Player(names[0]), Player(names[1])
     host.send("2")
     room = host.read_until("CREATED")[-1].split()[1]
     guest.send(room); guest.read_until("JOINED")
@@ -209,9 +222,7 @@ def test_partner_leaves():
     check(host.prompt() == "BATTLE_END LOSE LEFT", "팀원이 나가면 남은 사람은 BATTLE_END LOSE LEFT")
     return server
 
-def test_full_battle():
-    server, host, guest, hp, gp = setup(WEAK_AI, [mon(MEWTWO, PSYCHIC), mon(SNORLAX), mon(GOLEM)],
-                                        [mon(ALAKAZAM, PSYCHIC), mon(DUSKNOIR), mon(ELECTRODE)])
+def play_to_end(host, guest, hp, gp):
     prompts = {host: hp, guest: gp}
     for _ in range(60):
         if all(prompt.startswith("BATTLE_END") for prompt in prompts.values()):
@@ -220,14 +231,87 @@ def test_full_battle():
             if prompt == "CHOOSE_ACTION":
                 player.send("USE_MOVE 1")
         prompts = {player: player.prompt() for player in prompts}
-    check(prompts[host] == "BATTLE_END WIN" and prompts[guest] == "BATTLE_END WIN",
-          f"AI 6마리를 모두 쓰러뜨리면 둘 다 BATTLE_END WIN ({prompts[host]}, {prompts[guest]})")
+    return prompts[host], prompts[guest]
+
+def test_full_battle():
+    server, host, guest, hp, gp = setup(WEAK_AI, [mon(MEWTWO, PSYCHIC), mon(SNORLAX), mon(GOLEM)],
+                                        [mon(ALAKAZAM, PSYCHIC), mon(DUSKNOIR), mon(ELECTRODE)])
+    hp, gp = play_to_end(host, guest, hp, gp)
+    check(hp == "BATTLE_END WIN" and gp == "BATTLE_END WIN",
+          f"AI 6마리를 모두 쓰러뜨리면 둘 다 BATTLE_END WIN ({hp}, {gp})")
     return server
+
+def last_streak(player):
+    return [line for line in player.read_until("STREAK") if line.startswith("STREAK")][-1]
+
+def test_continue():
+    """이기면 1점(연승), 둘 다 CONTINUE → 같은 팀·HP·PP 회복으로 다음 전투. 랭킹에 최고 연승이 남는다."""
+    server, host, guest, hp, gp = setup(WEAK_AI, [mon(MEWTWO, PSYCHIC), mon(SNORLAX), mon(GOLEM)],
+                                        [mon(ALAKAZAM, PSYCHIC), mon(DUSKNOIR), mon(ELECTRODE)], names=("연승h", "연승g"))
+    first_team = [member["Pokemon"]["PokemonId"] for member in host.state["Team"]]
+    hp, gp = play_to_end(host, guest, hp, gp)
+    check(hp == gp == "BATTLE_END WIN", f"첫 전투 승리 ({hp}, {gp})")
+    host_streak, guest_streak = last_streak(host), last_streak(guest)
+    check(host_streak == guest_streak == "STREAK 1", f"이기면 둘 다 연승 1 ({host_streak}, {guest_streak})")
+    host.send("CONTINUE")
+    check(host.read_until(("CONTINUE_REQUESTED",))[-1] == "CONTINUE_REQUESTED", "먼저 고른 사람은 CONTINUE_REQUESTED")
+    check(guest.read_until(("PLAYER_CONTINUE",))[-1] == "PLAYER_CONTINUE", "팀원에게 PLAYER_CONTINUE")
+    e = host.error_of("CONTINUE")
+    check("이미" in e, f"두 번 고르면 거절: {e}")
+    guest.send("CONTINUE")
+    nb = host.read_until(("NEXT_BATTLE",))[-1]
+    guest.read_until(("NEXT_BATTLE",))
+    check(nb == "NEXT_BATTLE 2", f"둘 다 고르면 NEXT_BATTLE 2 ({nb})")
+    hp, gp = host.prompt(), guest.prompt()
+    check(hp == gp == "CHOOSE_ACTION", f"포켓몬을 다시 고르지 않고 바로 다음 전투 ({hp}, {gp})")
+    team = host.state["Team"]
+    check([member["Pokemon"]["PokemonId"] for member in team] == first_team, "처음에 고른 팀 그대로")
+    check(all(member["Pokemon"]["CurrentHp"] == member["Pokemon"]["MaxHp"] for member in team), "HP 모두 회복")
+    check(all(move["Pp"] == move["MaxPp"] for member in team for move in member["Moves"]), "PP 모두 회복")
+    hp, gp = play_to_end(host, guest, hp, gp)
+    streak = last_streak(host)
+    check(hp == "BATTLE_END WIN" and streak == "STREAK 2", f"두 번째도 이기면 연승 2 ({hp}, {streak})")
+    host.send("LEAVE")
+    host.read_until(("LEFT",))
+    host.send("RANKING")
+    ranking = json.loads(host.read_until(("RANKING ",))[-1][len("RANKING "):])
+    check({"Nickname": "연승h", "BestStreak": 2} in ranking and {"Nickname": "연승g", "BestStreak": 2} in ranking,
+          f"랭킹에 두 사람 모두 최고 연승 2: {ranking}")
+    return server
+
+def test_ai_final_evolutions():
+    """AI는 최종 진화체만 쓴다 (고를 수 있는 폼으로 더 진화하지 않음). 메가진화할 수 있으면 메가 폼으로 나온다."""
+    selectable = {pid for (pid,) in con.execute(
+        "SELECT pokemon_id FROM Pokemon WHERE is_selectable = 1 AND species_id <= 905 AND species_id NOT IN (201, 235)")}
+    evolves = {}
+    for src, dst in con.execute("SELECT from_pokemon_id, to_pokemon_id FROM PokemonEvolution"):
+        evolves.setdefault(src, set()).add(dst)
+    mega_base = dict(con.execute(
+        "SELECT pokemon_id, base_pokemon_id FROM PokemonFormChange WHERE method = 'mega' AND pokemon_id <= 10090"))
+    has_mega = set(mega_base.values())
+    seen = []
+    for seed in (1, 2, 3, 4, 5):
+        setup(None, [mon(MEWTWO), mon(SNORLAX), mon(GOLEM)], [mon(ALAKAZAM), mon(DUSKNOIR), mon(ELECTRODE)], seed=seed)
+        stop_servers()
+        with open(server_log, encoding="utf-8") as f:
+            line = next(l for l in f if "AI 팀:" in l)
+        for entry in line.split("AI 팀:")[1].strip().split(", "):
+            name, pid = entry.rsplit("#", 1)
+            seen.append((name, int(pid)))
+    check(len(seen) == 30, f"AI 팀 5개 x 6마리 ({len(seen)})")
+    not_final = [(name, pid) for name, pid in seen if evolves.get(mega_base.get(pid, pid), set()) & selectable]
+    check(not not_final, f"모두 최종 진화체: 아닌 것 {not_final}")
+    not_mega = [(name, pid) for name, pid in seen if pid in has_mega]
+    check(not not_mega, f"메가진화할 수 있는 포켓몬은 메가 폼으로 나옴: 아닌 것 {not_mega}")
+    not_selectable = [(name, pid) for name, pid in seen if mega_base.get(pid, pid) not in selectable]
+    check(not not_selectable, f"플레이어가 고를 수 있는 포켓몬만 나옴: 아닌 것 {not_selectable}")
+    p("  AI 포켓몬: " + ", ".join(name for name, _ in seen))
 
 for name, run in [("시작 화면", test_start), ("대상 고르기", test_target), ("범위 기술", test_spread),
                   ("쓰러진 대상 다시 고르기", test_retarget), ("동시에 쓰러짐", test_simultaneous_faint),
                   ("한 사람 포켓몬이 모두 쓰러짐", test_partner_out), ("팀원 퇴장", test_partner_leaves),
-                  ("끝까지 진행", test_full_battle)]:
+                  ("끝까지 진행", test_full_battle), ("이긴 뒤 진행하기·연승·랭킹", test_continue),
+                  ("AI는 최종 진화체만", test_ai_final_evolutions)]:
     scene(name, run)
 p(f"\n결과: {'모두 통과' if not failures else str(len(failures)) + '개 실패'}")
 sys.exit(1 if failures else 0)
