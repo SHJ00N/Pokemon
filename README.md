@@ -50,16 +50,18 @@ dotnet run --project Client -- 192.168.0.10 5050     # 다른 컴퓨터의 서�
 | 상태 | 사용자 입력 | 서버에 전송하는 명령 | 처리 |
 | --- | --- | --- | --- |
 | Nickname | 닉네임 | `NAME <닉네임>` | 띄어쓰기 없이 1~8글자. 접속 중인 다른 플레이어와 겹치면 거절. 연결이 끊기면 다시 쓸 수 있음 |
-| Lobby | `1` | `1` | 방 생성 |
-| Lobby | `2` | `ROOM_LIST` | 방 목록 요청. 방 목록 화면으로 전환 |
+| Lobby | `1` | `1` | 1:1 방 생성 |
+| Lobby | `2` | `2` | 2:2 AI 방 생성 (아래 "2:2 AI 대전") |
+| Lobby | `3` | `ROOM_LIST` | 방 목록 요청. 방 목록 화면으로 전환. 목록에 대전 종류(1:1 / 2:2 AI)를 표시 |
 | Lobby (방 목록) | 목록 번호 | 그 방의 방 번호, 예: `1000` | 방 입장. 게임 중이거나 가득 찬 방은 클라이언트가 막음 |
 | Lobby (방 목록) | Enter | `ROOM_LIST` | 새로고침. `0`은 로비 메뉴로 돌아가며 서버에 보내지 않음 |
-| Lobby | `3` | `3` | 클라이언트 종료 |
+| Lobby | `4` | (없음) | 클라이언트 종료 |
 | InRoom | `1` | `1` | 준비 |
 | InRoom | `2` | `2` | 방에서 나가기 |
 | InGame | 포켓몬 번호 3개 → 포켓몬마다 기술 번호 최대 4개 | `SELECT_TEAM [JSON]` | 서로 다른 포켓몬 3마리를 먼저 고르고(같은 종은 폼이 달라도 한 마리), 고른 순서대로 기술을 고른 뒤 한 번에 전송 |
 | InGame (행동 선택) | `1` 싸운다 → 기술 `1`~`4` | `USE_MOVE <1~4>` | 출전 중인 포켓몬의 기술 슬롯 사용. `0`은 뒤로 |
 | InGame (행동 선택) | `1` 싸운다 → `5` 메가진화 (→ 폼 번호) → 기술 번호 | `USE_MOVE <1~4> MEGA [폼 ID]` | 메가진화한 뒤 그 기술 사용. 메가진화할 수 있을 때(`BattleView.CanMegaEvolve`)만 `5`가 보이고, 안 골라도 됨. 폼이 둘 이상이면(`BattleView.MegaForms`, 리자몽·뮤츠의 X·Y) 폼 목록에서 고름. 폼 ID를 빼면 첫 폼 |
+| InGame (2:2 행동 선택) | `1` 싸운다 → 기술 번호 → 대상 번호 | `USE_MOVE <1~4> [TARGET <1~3>] [MEGA [폼 ID]]` | 대상 1·2 = 상대 왼쪽·오른쪽, 3 = 아군. 하나를 노리는 기술이고 고를 대상이 둘 이상일 때만 대상 메뉴가 뜸. 1:1 방에서 `TARGET`은 무시 |
 | InGame (행동 선택) | `2` 교체 → 목록 번호 | `SWITCH <1~3>` | 출전하지 않았고 쓰러지지 않은 포켓몬으로 교체. `0`은 뒤로 |
 | InGame (턴 도중 교체) | 목록 번호 | `SWITCH <1~3>` | 유턴·볼트체인지·막말내뱉기·배턴터치를 쓴 뒤(`CHOOSE_SWITCH_MIDTURN`) 내보낼 포켓몬. 취소할 수 없음 |
 | InGame (기절 후) | 목록 번호 | `SWITCH <1~3>` | 쓰러진 포켓몬 대신 내보낼 포켓몬. 뒤로 갈 수 없음 |
@@ -78,7 +80,7 @@ dotnet run --project Client -- 192.168.0.10 5050     # 다른 컴퓨터의 서�
 | 메시지 | 의미와 클라이언트 처리 |
 | --- | --- |
 | `NAME_ACCEPTED <닉네임>` | 닉네임 설정 완료. `LobbyState`로 전환 |
-| `ROOM_LIST [JSON]` | 방 목록(`RoomSummary` 배열: 방 번호, 방장 닉네임, 인원, 게임 중 여부). 방 번호 순. 화면에는 `<방장 닉네임>의 방`으로 표시 |
+| `ROOM_LIST [JSON]` | 방 목록(`RoomSummary` 배열: 방 번호, 방장 닉네임, 인원, 게임 중 여부, 대전 종류 `Mode` = `1v1`·`2v2ai`). 방 번호 순. 화면에는 `<방장 닉네임>의 방`으로 표시 |
 | `CREATED <방 번호> <방장 닉네임>` | 생성 완료. `InRoomState`로 전환 |
 | `JOINED <방 번호> <방장 닉네임>` | 입장 완료. `InRoomState`로 전환 |
 | `PLAYER_JOINED` | 상대 입장 알림 |
@@ -92,6 +94,7 @@ dotnet run --project Client -- 192.168.0.10 5050     # 다른 컴퓨터의 서�
 | `POKEMON_CATALOG <Base64>` | 포켓몬·타입·기술·배울 수 있는 기술 목록. JSON을 Brotli로 압축하고 Base64로 바꾼 한 줄(아래 "포켓몬 목록 압축") |
 | `SELECTION_ACCEPTED` | 자신의 포켓몬·기술 선택 승인 |
 | `BATTLE_STATE {JSON}` | 전투 화면 정보(`BattleView`). 내 팀 3마리(HP·기술), 출전 번호, 상대 출전 포켓몬, 날씨·필드·공간 효과와 남은 턴(`FieldEffects`, 예: `["날씨: 비 (4턴)", "트릭룸 (2턴)"]`), 내 편·상대 편에만 걸린 효과(`SideEffects`·`OpponentSideEffects`, 예: `["리플렉터 (4턴)", "스텔스록", "압정뿌리기 2층"]`), 지금 고를 수 있는 메가진화 폼(`MegaForms`). 첫 수신 시 전투 화면으로 전환하고, 교체·각 공격·턴 끝 처리 후의 중간 결과를 각각 전송 |
+| `DOUBLE_STATE {JSON}` | 2:2 전투 화면 정보(`DoubleBattleView`): 내 팀 3마리, 우리 편 두 자리·상대 두 자리(`DoubleSlotView`, 빈 자리는 포켓몬 없음), 내 자리, 내 포켓몬 기술의 대상 종류(`MoveTargets`). 2:2에서는 `BATTLE_STATE` 대신 보냄. 메가진화 순간은 `DOUBLE_MEGA SELF|OPPONENT {JSON}` |
 | `BATTLE_LOG <문장>` | 받는 플레이어 시점의 전투 기록. 예: `내 파이리의 화염방사! 효과가 굉장했다! (180 데미지)` |
 | `BATTLE_EFFECT <타입 ID> <색상 RGB> <타입 이름> <SELF\|OPPONENT> <상성 배율>` | 공격 효과. `Client/resources/type_scripts/{타입 ID 두 자리}_attack_image.txt`의 컬러 문자 아트를 공격 방향에 맞춰 표시. 상성 배율은 서버 계산값이며, 빗나감·무효·미구현 공격은 0을 보내 타격음을 생략 |
 | `BATTLE_STATUS <상태 코드> <SELF\|OPPONENT>` | 상태이상 부여·발동 연출. 대상 포켓몬 기준으로 상태 타입 이미지를 덧그렸다가 지우며, 상태별 효과음을 재생 |
@@ -103,6 +106,7 @@ dotnet run --project Client -- 192.168.0.10 5050     # 다른 컴퓨터의 서�
 | `CHOOSE_SWITCH_MIDTURN` | 유턴·볼트체인지·막말내뱉기·배턴터치를 써서 턴 도중에 교체. 내보낼 포켓몬 선택. 받은 순간부터 60초 (넘기면 팀 순서가 가장 앞인 포켓몬). 고르면 남은 턴이 이어서 진행됨 |
 | `WAIT_SWITCH` | 상대가 쓰러진 포켓몬 대신, 또는 턴 도중 교체로 내보낼 포켓몬을 고르는 중 |
 | `LOCKED` | 이번 턴 행동이 정해져 있음(난동 기술·구르기·아이스볼·참기·소란피기, 2턴 기술의 공격 턴, 파괴광선 등의 반동으로 쉬는 턴). 선택 없이 대기 |
+| `OUT` | 2:2에서 내 포켓몬이 모두 쓰러짐. 팀원 혼자 계속 싸우는 동안 대기(항복은 가능) |
 | `BATTLE_END <WIN\|LOSE\|DRAW> [SURRENDER\|LEFT\|TIMEOUT]` | 전투 종료. 결과 화면에 재도전·나가기 메뉴 표시. 한쪽 팀 3마리가 모두 쓰러지면 이유 없이 보내고, 턴 끝 데미지로 양쪽이 함께 전멸하면 `DRAW`(상대의 마지막 포켓몬을 쓰러뜨린 턴에도 턴 끝 처리를 하므로, 그 데미지로 자신도 전멸하면 `DRAW`. 본가 게임은 쓰러뜨린 쪽이 이기지만 이 게임은 무승부로 정함). 항복으로 끝나면 `SURRENDER`, 상대가 나가거나 연결이 끊겨서 끝나면 `LEFT`(남은 쪽 `WIN`), 제한시간을 넘겨서 끝나면 `TIMEOUT`(양쪽 모두 넘기면 `DRAW`)이 붙음. 포켓몬 선택 시간 초과로 끝나면 전투 화면 없이 바로 보냄 |
 | `REMATCH_REQUESTED` | 자신의 재도전 신청 완료. 상대의 신청을 기다림 |
 | `PLAYER_REMATCH` | 상대가 재도전을 신청함 |
@@ -486,6 +490,19 @@ DB의 `MoveMeta`·`MoveStatChange`를 읽어 `Battle.UseDamagingMove`([Battle.St
 - 메가진화하면 타입·능력치(HP 제외)가 메가 폼 것으로 바뀌고, 교체해도 그 전투가 끝날 때까지 메가 폼으로 남습니다. 특성이 없는 게임이라 메가 폼의 특성은 반영하지 않습니다.
 - 서버는 메가진화한 순간 `BATTLE_MEGA SELF {JSON}`(내 포켓몬) / `BATTLE_MEGA OPPONENT {JSON}`(상대 포켓몬)을 보내고, 클라이언트는 연출 뒤 화면을 그 `BattleView`로 바꿉니다.
 
+### 2:2 AI 대전 (1단계)
+
+설계: [docs/design/2026-11-26-double-ai-battle.md](docs/design/2026-11-26-double-ai-battle.md). 지금은 1단계(방과 더블배틀 뼈대)까지이고, AI는 아직 무작위로 행동합니다.
+
+- 로비 `2`로 2:2 AI 방을 만들고, 팀원이 방 목록에서 들어와 둘 다 준비하면 각자 3마리를 고릅니다. 같은 종 금지는 각자 3마리 안에서만입니다.
+- 필드에 우리 편 두 자리(방장, 참가자)와 AI 두 자리가 있고, 각자 자기 자리만 조종합니다. AI 편은 트레이너 하나가 6마리를 들고 두 자리를 씁니다([Server/scripts/Double](Server/scripts/Double)).
+- 기술 대상은 DB의 `MoveMeta.target`을 따릅니다. 하나를 노리는 기술은 `TARGET`으로 고르고, 고른 대상이 그 턴에 먼저 쓰러졌으면 다른 상대에게 갑니다. 상대 모두(`all-opponents`)·주변 모두(`all-other-pokemon`, 아군 포함) 기술은 대상이 둘 이상이면 데미지 0.75배입니다(`Battle.ResolveTargets`).
+- 2:2 로그는 맞은 포켓몬을 `X의 Y! [상대 Z] ...`처럼 함께 적습니다. 1:1 로그는 그대로입니다.
+- 내 3마리가 모두 쓰러지면 그 자리는 비고(`BattleSlot.Vacant`) `OUT`을 받으며, 팀원 혼자 계속합니다. 우리 편 6마리가 모두 쓰러지면 둘 다 집니다.
+- 한 사람이 항복하거나 나가면 우리 편이 집니다(`BATTLE_END LOSE SURRENDER`, 남은 사람에게 `BATTLE_END LOSE LEFT`). 포켓몬 선택 시간 초과는 둘 다 `BATTLE_END LOSE TIMEOUT`.
+- 화면 정보는 `DOUBLE_STATE {DoubleBattleView}`(메가진화 순간은 `DOUBLE_MEGA SELF|OPPONENT {...}`)로, 받는 사람 기준의 내 팀 3마리·우리 편 두 자리·상대 두 자리·내 포켓몬 기술의 대상 종류(`MoveTargets`)를 담습니다. 클라이언트는 첫 `DOUBLE_STATE`를 받으면 2:2 화면([Client/scripts/Double](Client/scripts/Double))으로 바뀝니다. 1단계 화면은 공격·교체 연출 없이 정지 그림입니다.
+- 재도전은 1:1처럼 둘 다 신청하면 팀 선택부터 다시 하고 새 AI와 싸웁니다(3단계에서 연승으로 바뀜).
+
 ### 싱글배틀에서 실패하는 기술
 
 날따름, 분노가루, 도우미, 사이드체인지, 아로마미스트, 자기장조작, 당신먼저, 순서미루기는 선택할 수 있으며 사용하면 "하지만 실패했다!"가 표시됩니다(`FailingMoveIds`). [Battle.Status.cs](Server/scripts/Battle/Battle.Status.cs)
@@ -666,7 +683,7 @@ python tests/run_all.py
 - 일부만 실행: `python tests/run_all.py --only attack,field` (묶음 파일 이름에서 `_test`를 뺀 이름)
 - 다시 빌드하지 않고 실행: `python tests/run_all.py --skip-build`
 - 녹화 비교까지: `python tests/run_all.py --replay`. 시드를 고정한 대본 대전 13개(`tests/replay/scenarios.py`)에서 서버가 보낸 메시지가 기준(`tests/replay/baseline/`)과 한 글자도 다르지 않은지 봅니다. 전투 코드를 옮기거나 정리한 뒤 1:1 동작이 그대로인지 확인할 때 씁니다. 동작을 일부러 바꿨다면 `python tests/replay/replay.py record tests/.build/server/Server.exe`로 기준을 다시 녹화합니다.
-- 테스트용 서버 인자: `Server.exe <포트> --seed <정수>`(방마다 무작위 고정), `--action-seconds <초>`(행동 선택 제한시간).
+- 테스트용 서버 인자: `Server.exe <포트> --seed <정수>`(방마다 무작위 고정), `--action-seconds <초>`(행동 선택 제한시간), `--ai-team <JSON 파일>`(2:2 AI 6마리를 `PokemonSelection` 배열로 고정. 2:2 테스트 `double_battle_test.py`가 씀).
 - 전체 실행에는 몇 분 걸립니다. Python 3와 .NET SDK가 필요합니다.
 
 ## 남은 작업
