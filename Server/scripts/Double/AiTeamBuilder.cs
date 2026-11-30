@@ -3,14 +3,15 @@ using Pokemon.Protocol;
 // 2:2 AI 팀 만들기 (설계: docs/design/2026-11-26-double-ai-battle.md 2절 "AI")
 // - 포켓몬: 플레이어가 고를 수 있는 폼 중 최종 진화체(고를 수 있는 폼으로 더 진화하지 않음), 한 팀에 같은 종 없음.
 //   전설·환상 포함. 메가진화할 수 있으면 메가 폼으로 나온다(리자몽·뮤츠는 X·Y 무작위, 레쿠쟈는 화룡점정을 가짐).
-// - 기술 4개: 자기 타입 공격 1, 약점 견제 공격 1, 변화기 1, 무작위 1.
+// - 기술 4개: 자기 타입 공격 1, 약점 견제 공격 1, 변화기 1, 무작위 공격 1.
 //   후보는 플레이어가 고를 수 있는 기술(6세대, Z·다이맥스 없음)에서 항상 실패하는 기술과 튀어오르기를 뺀 것.
+//   공격 기술은 위력 70 이상만 쓴다. 일격필살기는 위력이 없어도 넣고, 자이로볼처럼 위력이 정해지지 않은 기술은 뺀다.
 //   포켓몬이 실제로 배우는지와 상관없이 고른다.
 static class AiTeamBuilder
 {
     public const int TeamSize = 6;
     private const int SplashMoveId = 150;
-    private const int StrongPower = 60;   // 공격 기술은 이 위력 이상을 먼저 고른다
+    private const int MinAttackPower = 70;
 
     // fixedTeam: 테스트용 고정 팀 (--ai-team). 기술은 배우는지 확인하지 않는다.
     public static BattlePokemon[] Build(GameData data, Random random, PokemonSelection[]? fixedTeam)
@@ -26,6 +27,7 @@ static class AiTeamBuilder
         PokemonMoveInfo[] pool = selectable.SelectMany(p => data.LearnableMovesByPokemonId[p.Id]).Distinct().Order()
             .Select(id => data.MovesById[id])
             .Where(move => !Battle.FailingMoveIds.Contains(move.Id) && move.Id != SplashMoveId && move.Id != Battle.StruggleMoveId)
+            .Where(move => !IsAttack(move) || move.Power >= MinAttackPower || Battle.OhkoMoveIds.Contains(move.Id))
             .ToArray();
 
         var picked = new List<PokemonInfo>();
@@ -65,22 +67,21 @@ static class AiTeamBuilder
             AddFrom(moves, random, Prefer(pool.Where(move => IsAttack(move) && counters.Contains(move.TypeId)), physical));
         }
 
-        // 3. 변화기, 4. 무작위. 앞에서 못 채운 칸도 무작위로 채운다.
-        AddFrom(moves, random, pool.Where(move => move.Category == "변화"));
+        // 3. 변화기, 4. 무작위 공격. 앞에서 못 채운 칸도 무작위 공격으로 채운다.
+        AddFrom(moves, random, pool.Where(move => !IsAttack(move)));
         while (moves.Count < PokemonSelection.MaxMoves)
-            AddFrom(moves, random, pool);
+            AddFrom(moves, random, pool.Where(IsAttack));
         return new BattlePokemon(form, moves.ToArray());
     }
 
     private static bool IsAttack(PokemonMoveInfo move) => move.Category != "변화";
 
-    // 위력이 높고 포켓몬의 강한 공격(물리·특수)과 맞는 기술을 먼저, 없으면 조건을 하나씩 푼다.
+    // 포켓몬의 강한 공격(물리·특수)과 맞는 기술을 먼저, 없으면 전부.
     private static IEnumerable<PokemonMoveInfo> Prefer(IEnumerable<PokemonMoveInfo> candidates, bool physical)
     {
         PokemonMoveInfo[] all = candidates.ToArray();
-        PokemonMoveInfo[] strong = all.Where(move => move.Power >= StrongPower).ToArray();
-        PokemonMoveInfo[] matching = strong.Where(move => (move.Category == "물리") == physical).ToArray();
-        return matching.Length > 0 ? matching : strong.Length > 0 ? strong : all;
+        PokemonMoveInfo[] matching = all.Where(move => (move.Category == "물리") == physical).ToArray();
+        return matching.Length > 0 ? matching : all;
     }
 
     // 아직 고르지 않은 후보 중 하나를 무작위로 더한다. 후보가 없으면 그대로 둔다.

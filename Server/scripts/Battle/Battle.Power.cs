@@ -24,7 +24,7 @@ partial class Battle
         PsywaveMoveId = 149, SuperFangMoveId = 162, EndeavorMoveId = 283, FinalGambitMoveId = 515,
         CounterMoveId = 68, MirrorCoatMoveId = 243, MetalBurstMoveId = 368, BideMoveId = 117;
     // 일격필살: 가위자르기, 뿔드릴, 땅가르기, 절대영도
-    private static readonly HashSet<int> OhkoMoveIds = [12, 32, 90, 329];
+    internal static readonly HashSet<int> OhkoMoveIds = [12, 32, 90, 329];
 
     // 기술의 위력. 조건에 따라 바뀌는 위력과 위력 값이 DB에 없는 기술의 위력을 계산한다. 위력이 없으면 null
     // hit: 연속기의 몇 번째 타격인지 (집단구타)

@@ -1,7 +1,7 @@
 # 2:2 AI 대전 테스트. 사용: python -I double_battle_test.py <Server.exe> <Pokemon.db> <결과 파일> <서버 코드 폴더>
 # 장면마다 서버를 --seed 11 --ai-team <파일>로 새로 띄운다. AI 팀을 고정하므로 AI 규칙(2단계)이 바뀌어도 결과가 같다.
 # 마지막 장면만 --ai-team 없이 띄워 AI 팀 규칙(최종 진화체·메가 폼)을 확인한다.
-import io, json, os, socket, sqlite3, subprocess, sys, time
+import io, json, os, re, socket, sqlite3, subprocess, sys, time
 
 exe, db, out_path = sys.argv[1:4]
 out = io.open(out_path, "w", encoding="utf-8")
@@ -295,17 +295,26 @@ def test_ai_final_evolutions():
         stop_servers()
         with open(server_log, encoding="utf-8") as f:
             line = next(l for l in f if "AI 팀:" in l)
-        for entry in line.split("AI 팀:")[1].strip().split(", "):
-            name, pid = entry.rsplit("#", 1)
-            seen.append((name, int(pid)))
+        for entry in line.split("AI 팀:")[1].strip().split(", "):   # 이름#번호(기술#번호/...)
+            match = re.fullmatch(r"(.+)#(\d+)\((.*)\)", entry)
+            moves = [int(move.rsplit("#", 1)[1]) for move in match.group(3).split("/")]
+            seen.append((match.group(1), int(match.group(2)), moves))
     check(len(seen) == 30, f"AI 팀 5개 x 6마리 ({len(seen)})")
-    not_final = [(name, pid) for name, pid in seen if evolves.get(mega_base.get(pid, pid), set()) & selectable]
+    not_final = [(name, pid) for name, pid, _ in seen if evolves.get(mega_base.get(pid, pid), set()) & selectable]
     check(not not_final, f"모두 최종 진화체: 아닌 것 {not_final}")
-    not_mega = [(name, pid) for name, pid in seen if pid in has_mega]
+    not_mega = [(name, pid) for name, pid, _ in seen if pid in has_mega]
     check(not not_mega, f"메가진화할 수 있는 포켓몬은 메가 폼으로 나옴: 아닌 것 {not_mega}")
-    not_selectable = [(name, pid) for name, pid in seen if mega_base.get(pid, pid) not in selectable]
+    not_selectable = [(name, pid) for name, pid, _ in seen if mega_base.get(pid, pid) not in selectable]
     check(not not_selectable, f"플레이어가 고를 수 있는 포켓몬만 나옴: 아닌 것 {not_selectable}")
-    p("  AI 포켓몬: " + ", ".join(name for name, _ in seen))
+    info = {mid: (category, power) for mid, category, power in con.execute("SELECT move_id, category, power FROM PokemonMove")}
+    OHKO = {12, 32, 90, 329}   # 가위자르기·뿔드릴·땅가르기·절대영도
+    weak = [(name, mid, info[mid][1]) for name, _, moves in seen for mid in moves
+            if info[mid][0] != "변화" and not ((info[mid][1] or 0) >= 70 or mid in OHKO)]
+    check(not weak, f"공격 기술은 위력 70 이상(일격필살기 제외): 아닌 것 {weak}")
+    bad_count = [(name, moves) for name, _, moves in seen
+                 if len(moves) != 4 or sum(info[mid][0] == "변화" for mid in moves) > 1]
+    check(not bad_count, f"기술 4개, 변화기는 1개까지: 아닌 것 {bad_count}")
+    p("  AI 포켓몬: " + ", ".join(name for name, _, _ in seen))
 
 for name, run in [("시작 화면", test_start), ("대상 고르기", test_target), ("범위 기술", test_spread),
                   ("쓰러진 대상 다시 고르기", test_retarget), ("동시에 쓰러짐", test_simultaneous_faint),
