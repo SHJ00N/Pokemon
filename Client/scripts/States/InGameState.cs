@@ -122,20 +122,64 @@ sealed class InGameState : ClientState
             ? new(turnCount, TimeSpan.FromMilliseconds((battleEndedAt ?? Environment.TickCount64) - started),
                 battle.Team.Select(member => member.Pokemon).ToArray(), seenOpponents.ToArray(), TeamSize)
             : null;
+        // 명령 창: 연출 중이면 안내만, 아니면 지금 입력 단계의 메뉴
+        BattlePanelRenderer.Command? command = battle == null ? null : new(menu.ToString(),
+            menu is BattleMenu.Switch or BattleMenu.ForcedSwitch or BattleMenu.MoveSwitch ? GetSwitchCandidates() : null,
+            ShowBack: menu == BattleMenu.Switch, SelectedMegaForm: selectedMegaForm, Busy: BusyText());
         var view = (Catalog: catalog, Names: pickedPokemon.Select(InGameRenderer.DisplayName).ToArray(),
             PokemonList: pokemonList, MoveList: moveList,
-            Target: target, Moves: selectedMoves.ToArray(), Submitted: submitted, Battle: battle,
+            Target: target, Moves: selectedMoves.ToArray(), Submitted: submitted, Battle: DisplayBattle(),
             Notice: ColoredNotification, Log: battleLog.ToArray(), Prompt: GetPrompt(),
-            Switches: menu is BattleMenu.Switch or BattleMenu.ForcedSwitch or BattleMenu.MoveSwitch ? GetSwitchCandidates() : null,
-            Back: menu is BattleMenu.Fight or BattleMenu.Switch,
-            ChoosingMegaForm: menu == BattleMenu.MegaEvolution, SelectedMegaForm: selectedMegaForm,
-            Result: result, Summary: summary, Seconds: shownSeconds);
+            Command: command, OpponentFainted: OpponentFainted, Result: result, Summary: summary, Seconds: shownSeconds);
         ConsoleRenderThreads.Information(() => InGameRenderer.Draw(
             view.Catalog, view.PokemonList, view.MoveList, view.Names, view.Target, view.Moves, view.Submitted, view.Battle, view.Notice,
-            view.Log, view.Prompt, view.Switches, view.Back, view.ChoosingMegaForm, view.SelectedMegaForm, view.Result, view.Summary, view.Seconds));
-        if (view.Battle != null && view.Result == null)
-            QueueBattleFrame(view.Battle, Environment.TickCount64);
+            view.Log, view.Prompt, view.Command, view.OpponentFainted, view.Result, view.Summary, view.Seconds));
+        if (battle != null && result == null)
+            QueueBattleFrame(battle, Environment.TickCount64);
     }
+
+    private int OpponentFainted => seenOpponents.Count(pokemon => pokemon.CurrentHp <= 0);
+
+    // ---------- HP 막대 줄어드는 연출 ----------
+    // HP가 바뀌면 막대가 한 번에 떨어지지 않고 HpTweenMilliseconds 동안 줄어든다(늘어날 때도 같다).
+    // 같은 포켓몬일 때만 이어서 줄이고, 교체로 포켓몬이 바뀌면 바로 새 HP를 보인다.
+    private const int HpTweenMilliseconds = 600;
+    private sealed class HpTween
+    {
+        public int Key = int.MinValue;
+        public double From, To;
+        public long Start;
+        public int Value(long now)
+        {
+            double t = Math.Clamp((now - Start) / (double)HpTweenMilliseconds, 0, 1);
+            double eased = 1 - (1 - t) * (1 - t);
+            return (int)Math.Round(From + (To - From) * eased);
+        }
+        public bool Running(long now) => now - Start < HpTweenMilliseconds && From != To;
+        public void SetTarget(int key, int hp, long now)
+        {
+            if (key != Key) { Key = key; From = To = hp; Start = now; return; }
+            if (hp == (int)To) return;
+            From = Value(now); To = hp; Start = now;
+        }
+    }
+    private readonly HpTween playerHp = new(), opponentHp = new();
+    private (int Player, int Opponent)? drawnHp;
+
+    // 화면에 그릴 전투 정보. HP만 연출 중인 값으로 바꾼다(실제 판정·연출은 battle을 쓴다).
+    private BattleView? DisplayBattle()
+    {
+        if (battle == null) return null;
+        long now = Environment.TickCount64;
+        TeamMemberView[] team = battle.Team.ToArray();
+        TeamMemberView active = team[battle.Active];
+        team[battle.Active] = active with { Pokemon = active.Pokemon with { CurrentHp = playerHp.Value(now) } };
+        return battle with { Team = team, Opponent = battle.Opponent with { CurrentHp = opponentHp.Value(now) } };
+    }
+
+    private string? BusyText() => animations.IsSwitching ? "포켓몬을 교체하는 중입니다..."
+        : animations.IsSummoning ? "포켓몬을 소환하는 중입니다..."
+        : animations.IsMegaEvolving ? "포켓몬이 메가진화하는 중입니다..." : null;
 
     public override void UpdateTimer()
     {
@@ -147,11 +191,9 @@ sealed class InGameState : ClientState
         }
     }
 
-    private string GetPrompt() => animations.IsSwitching ? "포켓몬을 교체하는 중입니다..."
-        : animations.IsSummoning ? "포켓몬을 소환하는 중입니다..."
-        : animations.IsMegaEvolving ? "포켓몬이 메가진화하는 중입니다..." : menu switch
+    private string GetPrompt() => BusyText() ?? menu switch
     {
-        BattleMenu.Main => "행동을 선택하세요. 1. 싸운다 2. 교체 3. 항복: ",
+        BattleMenu.Main => "행동을 선택하세요: ",
         BattleMenu.Fight => "공격할 기술의 번호를 선택하세요(0 : 취소): ",
         BattleMenu.MegaEvolution => "메가진화할 폼을 선택하세요(0 : 뒤로): ",
         BattleMenu.Switch => "교체할 포켓몬의 번호를 선택하세요(0 : 취소): ",
@@ -366,6 +408,18 @@ sealed class InGameState : ClientState
     {
         if (battle == null || result != null) return;
         long now = Environment.TickCount64;
+        // HP 막대가 줄어드는 중이면 정보 상자만 다시 그린다.
+        if (playerHp.Running(now) || opponentHp.Running(now) || drawnHp != (playerHp.Value(now), opponentHp.Value(now)))
+        {
+            var hp = (playerHp.Value(now), opponentHp.Value(now));
+            if (drawnHp != hp)
+            {
+                drawnHp = hp;
+                BattleView shown = DisplayBattle()!;
+                int fainted = OpponentFainted;
+                ConsoleRenderThreads.Information(() => InGameRenderer.DrawInfoBoxes(shown, fainted));
+            }
+        }
         if (!animations.IsFrameDue(now, backgroundAnimationActive: battle.Weather != null || battle.Terrain != null)) return;
         if (animations.Update(now)) ShowMenu();
         if (result == null) QueueBattleFrame(battle, now);
@@ -397,8 +451,8 @@ sealed class InGameState : ClientState
         {
             // 교체 메뉴가 열려 있었더라도 사라지는 연출과 다음 안내를 마칠 때까지 대기한다.
             menu = BattleMenu.Waiting;
-            animations.PlayFaint(playerFainted ? InGameRenderer.GetSpriteRows(player) : null,
-                opponentFainted ? InGameRenderer.GetSpriteRows(next.Opponent) : null);
+            animations.PlayFaint(playerFainted ? InGameRenderer.GetSpriteRows(player, onPlayer: true) : null,
+                opponentFainted ? InGameRenderer.GetSpriteRows(next.Opponent, onPlayer: false) : null);
         }
 
     }
@@ -407,6 +461,9 @@ sealed class InGameState : ClientState
     {
         ApplyHealthEffects(next);
         battle = next;
+        long now = Environment.TickCount64;
+        playerHp.SetTarget(next.Active, next.Team[next.Active].Pokemon.CurrentHp, now);
+        opponentHp.SetTarget(next.Opponent.SpeciesId, next.Opponent.CurrentHp, now);
         int seen = seenOpponents.FindIndex(pokemon => pokemon.SpeciesId == next.Opponent.SpeciesId);
         if (seen >= 0) seenOpponents[seen] = next.Opponent;
         else seenOpponents.Add(next.Opponent);
