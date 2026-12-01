@@ -257,6 +257,9 @@ sealed class InGameState : ClientState
 
     private ClientState ApplyServerMessage(string message, long receivedAt)
     {
+        // 2:2 AI 대전: 첫 화면 정보를 받으면 2:2 전투 화면으로 바뀐다 (Client/scripts/Double).
+        if (message.StartsWith("DOUBLE_STATE ") && catalog != null)
+            return ChangeState(new DoubleBattleState(catalog, message[13..]));
         if (message.StartsWith("POKEMON_CATALOG "))
         {
             catalog = CatalogCodec.Decode(message[16..]);   // Base64 → Brotli 압축 풀기 → JSON
