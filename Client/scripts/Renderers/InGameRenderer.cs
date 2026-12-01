@@ -203,6 +203,28 @@ static class InGameRenderer
             timerColumn = 2;
     }
 
+    // ---------- 전체 기록 보기 ('기록' 명령) ----------
+    // 제목 2줄, 안내 1줄, 빈 줄 1줄, 입력 줄 1줄, 빈 마지막 줄 1줄을 뺀 만큼씩 한 쪽에 보인다.
+    private static int HistoryPageSize() => Math.Max(5, Console.WindowHeight - 6);
+    public static int HistoryPageCount(int lines) => Math.Max(1, (lines + HistoryPageSize() - 1) / HistoryPageSize());
+
+    public static void DrawHistory(string[] lines, int page, int? timerSeconds)
+    {
+        TextRenderer.Clear();
+        battleLayout = null;      // 돌아가면 전투 화면 전체를 다시 그린다.
+        spriteBuffer.Reset();
+        int size = HistoryPageSize(), pageCount = HistoryPageCount(lines.Length);
+        page = Math.Clamp(page, 0, pageCount - 1);
+        TextRenderer.WriteLine($"[전투 기록]  {page + 1}/{pageCount}쪽 · 모두 {lines.Count(line => !line.StartsWith("──"))}줄");
+        TextRenderer.WriteLine();
+        foreach (string line in lines.Skip(page * size).Take(size))
+            TextRenderer.WriteLine(line.StartsWith("──") ? TypeColorRenderer.Colorize(line, "#F4C542") : "  " + line);
+        TextRenderer.WriteLine();
+        TextRenderer.WriteLine($"{InGameState.PreviousPageCommand}: 앞쪽 기록 · {InGameState.NextPageCommand}: 뒤쪽 기록 · Enter: 전투 화면으로 돌아가기");
+        TextRenderer.Write((timerSeconds is int seconds ? FormatTimer(seconds) : "") + "> ");
+        timerColumn = timerSeconds == null ? null : 0;
+    }
+
     // 정보 상자 두 개만 다시 그린다. HP 막대가 줄어드는 연출 중에 매 프레임 부른다.
     // 창 크기가 바뀌었으면 곧 전체를 다시 그리므로 여기서는 그리지 않는다.
     public static void DrawInfoBoxes(BattleView battle, int opponentFainted)

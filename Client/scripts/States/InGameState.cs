@@ -92,6 +92,15 @@ sealed class InGameState : ClientState
 
     public override void ShowMenu()
     {
+        if (showingHistory && (battle == null || result != null))
+            showingHistory = false;
+        if (showingHistory)
+        {
+            shownSeconds = RemainingSeconds;
+            var (lines, page, seconds) = (HistoryLines().ToArray(), historyPage, shownSeconds);
+            ConsoleRenderThreads.Information(() => InGameRenderer.DrawHistory(lines, page, seconds));
+            return;
+        }
         if (battle != null && result == null && animations.HoldInformation) return;
         shownSeconds = RemainingSeconds;
         // 출력 스레드에는 이후 입력·서버 메시지로 바뀌지 않는 시점의 값만 전달한다.
@@ -134,7 +143,7 @@ sealed class InGameState : ClientState
         ConsoleRenderThreads.Information(() => InGameRenderer.Draw(
             view.Catalog, view.PokemonList, view.MoveList, view.Names, view.Target, view.Moves, view.Submitted, view.Battle, view.Notice,
             view.Log, view.Prompt, view.Command, view.OpponentFainted, view.Result, view.Summary, view.Seconds));
-        if (battle != null && result == null)
+        if (battle != null && result == null && !showingHistory)
             QueueBattleFrame(battle, Environment.TickCount64);
     }
 
@@ -409,7 +418,7 @@ sealed class InGameState : ClientState
         if (battle == null || result != null) return;
         long now = Environment.TickCount64;
         // HP 막대가 줄어드는 중이면 정보 상자만 다시 그린다.
-        if (playerHp.Running(now) || opponentHp.Running(now) || drawnHp != (playerHp.Value(now), opponentHp.Value(now)))
+        if (!showingHistory && (playerHp.Running(now) || opponentHp.Running(now) || drawnHp != (playerHp.Value(now), opponentHp.Value(now))))
         {
             var hp = (playerHp.Value(now), opponentHp.Value(now));
             if (drawnHp != hp)
@@ -422,7 +431,7 @@ sealed class InGameState : ClientState
         }
         if (!animations.IsFrameDue(now, backgroundAnimationActive: battle.Weather != null || battle.Terrain != null)) return;
         if (animations.Update(now)) ShowMenu();
-        if (result == null) QueueBattleFrame(battle, now);
+        if (result == null && !showingHistory) QueueBattleFrame(battle, now);
     }
 
     private void QueueBattleFrame(BattleView view, long now)
@@ -818,6 +827,18 @@ sealed class InGameState : ClientState
 
     private async Task HandleBattleInput(string input, StreamWriter writer)
     {
+        if (showingHistory)
+        {
+            HandleHistoryInput(input);
+            return;
+        }
+        if (input == HistoryCommand)
+        {
+            // 가장 최근 쪽부터 보여 준다.
+            showingHistory = true;
+            historyPage = InGameRenderer.HistoryPageCount(HistoryLines().Count) - 1;
+            return;
+        }
         int.TryParse(input, out int number);
         MegaFormView[] megaForms = battle!.MegaForms ?? [];
         switch (menu)
@@ -937,10 +958,44 @@ sealed class InGameState : ClientState
     }
 
     // 화면에는 최근 기록 몇 줄만 표시한다.
+    // 기록은 전투가 끝날 때까지 모두 남긴다. 기록 창은 최근 몇 줄만, '기록' 명령은 전체를 턴별로 보여 준다.
     private void AddLog(string line)
     {
         battleLog.Add(line);
-        if (battleLog.Count > 5)
-            battleLog.RemoveAt(0);
+        logTurns.Add(turnCount);
+    }
+
+    // ---------- 전체 기록 보기 ----------
+    public const string HistoryCommand = "기록";
+    private readonly List<int> logTurns = new();   // battleLog 각 줄이 나온 턴 (0이면 첫 턴 전)
+    private bool showingHistory;
+    private int historyPage;
+
+    // 턴이 바뀌는 곳에 구분선을 넣은 전체 기록
+    private List<string> HistoryLines()
+    {
+        var lines = new List<string>();
+        int shownTurn = -1;
+        for (int index = 0; index < battleLog.Count; index++)
+        {
+            if (logTurns[index] != shownTurn)
+            {
+                shownTurn = logTurns[index];
+                lines.Add(shownTurn == 0 ? "── 전투 시작 ──" : $"── {shownTurn}턴 ──");
+            }
+            lines.Add(battleLog[index]);
+        }
+        return lines;
+    }
+
+    private void HandleHistoryInput(string input)
+    {
+        int pageCount = InGameRenderer.HistoryPageCount(HistoryLines().Count);
+        if (input == PreviousPageCommand)
+            historyPage = Math.Max(0, historyPage - 1);
+        else if (input == NextPageCommand)
+            historyPage = Math.Min(pageCount - 1, historyPage + 1);
+        else
+            showingHistory = false;   // 그 밖의 입력(Enter 포함)은 전투 화면으로 돌아간다.
     }
 }

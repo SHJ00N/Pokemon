@@ -54,13 +54,16 @@ static class BattlePanelRenderer
         return Math.Clamp((int)Math.Round(pokemon.CurrentHp * 100.0 / pokemon.MaxHp), 1, 99);
     }
 
-    // 기록 창: 최근 기록 몇 줄. 가장 최근 줄이 맨 아래에 온다.
+    // 기록 창: 최근 기록 몇 줄. 가장 최근 줄이 맨 아래에 오고, 그 전 줄들은 흐리게 보인다.
+    private const string OlderLogColor = "#8A939B";
     public static string[] LogWindow(IReadOnlyList<string> log, int width)
     {
         int rows = BattleLayout.WindowHeight - 2;
-        var lines = log.Skip(Math.Max(0, log.Count - rows)).ToList();
+        var recent = log.Skip(Math.Max(0, log.Count - rows)).ToList();
+        var lines = recent.Select((line, index) => index == recent.Count - 1 ? line
+            : TypeColorRenderer.Colorize(TextRenderer.FitToWidth(line, width - 4), OlderLogColor)).ToList();
         while (lines.Count < rows) lines.Insert(0, "");
-        return Box(lines, "기록", width);
+        return Box(lines, $"기록 ({InGameState.HistoryCommand}: 전체 보기)", width);
     }
 
     // 명령 창에 보일 것. Menu는 InGameState의 입력 단계 이름(Main, Fight, MegaEvolution, Switch, ForcedSwitch,
