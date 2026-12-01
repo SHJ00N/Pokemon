@@ -56,6 +56,7 @@ internal sealed class GameData
     // 실행중 변경되지 않는 데이터이므로 FrozenDictionary 사용
     public FrozenDictionary<int, PokemonInfo> PokemonById { get; } // 포켓몬 테이블
     public FrozenDictionary<int, IReadOnlyList<PokemonInfo>> MegaFormsByBaseId { get; }
+    public FrozenDictionary<int, int> MegaRequiredMoveByBaseId { get; } // 메가진화하려면 알고 있어야 하는 기술 (레쿠쟈: 화룡점정)
     public FrozenDictionary<int, PokemonTypeInfo> TypesById { get; } // 타입 테이블
     public FrozenDictionary<int, PokemonMoveInfo> MovesById { get; } // 기술 테이블
     public FrozenDictionary<int, StatusConditionInfo> StatusConditionsById { get; } // 상태이상 테이블
@@ -66,6 +67,8 @@ internal sealed class GameData
     public FrozenDictionary<(int AttackTypeId, int DefendTypeId), double> EffectivenessByType { get; } // 타입 상성 테이블
 
     public FrozenDictionary<int, FrozenSet<int>> LearnableMovesByPokemonId { get; } // 배우는 기술 목록 테이블
+    // 진화 관계: 폼 번호 → 진화한 폼 번호들 (PokemonEvolution). 2:2 AI가 최종 진화체를 고를 때 쓴다.
+    public FrozenDictionary<int, int[]> EvolutionsByPokemonId { get; private init; } = FrozenDictionary<int, int[]>.Empty;
 
     private GameData(
         FrozenDictionary<int, PokemonInfo> pokemonById,
@@ -78,11 +81,13 @@ internal sealed class GameData
         FrozenDictionary<int, MoveMetaInfo> moveMetaById,
         FrozenDictionary<int, IReadOnlyList<MoveStatChangeInfo>> moveStatChangesByMoveId,
         FrozenDictionary<int, FrozenSet<string>> moveFlagsByMoveId,
-        FrozenDictionary<int, IReadOnlyList<PokemonInfo>> megaFormsByBaseId)
+        FrozenDictionary<int, IReadOnlyList<PokemonInfo>> megaFormsByBaseId,
+        FrozenDictionary<int, int> megaRequiredMoveByBaseId)
     {
         MoveFlagsByMoveId = moveFlagsByMoveId;
         PokemonById = pokemonById;
         MegaFormsByBaseId = megaFormsByBaseId;
+        MegaRequiredMoveByBaseId = megaRequiredMoveByBaseId;
         TypesById = typesById;
         MovesById = movesById;
         EffectivenessByType = effectivenessByType;
@@ -137,8 +142,30 @@ internal sealed class GameData
         var statChanges = LoadMoveStatChanges(connection, moves);
         var flags = LoadMoveFlags(connection, moves);
         var megaForms = LoadMegaForms(connection, pokemon);
+        var megaRequiredMoves = LoadMegaRequiredMoves(connection, megaForms, moves);
         return new GameData(pokemon, types, moves, effectiveness, learnsets, statuses, statusEffects,
-            moveMeta, statChanges, flags, megaForms);
+            moveMeta, statChanges, flags, megaForms, megaRequiredMoves)
+        {
+            EvolutionsByPokemonId = LoadEvolutions(connection, pokemon)
+        };
+    }
+
+    private static FrozenDictionary<int, int[]> LoadEvolutions(SqliteConnection connection, FrozenDictionary<int, PokemonInfo> pokemon)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT from_pokemon_id, to_pokemon_id FROM PokemonEvolution ORDER BY from_pokemon_id, to_pokemon_id";
+        using var reader = command.ExecuteReader();
+        var evolutions = new Dictionary<int, List<int>>();
+        while (reader.Read())
+        {
+            int from = reader.GetInt32(0), to = reader.GetInt32(1);
+            if (!pokemon.ContainsKey(from) || !pokemon.ContainsKey(to))
+                throw new InvalidDataException($"진화 관계 {from} → {to}의 포켓몬이 없습니다.");
+            if (!evolutions.TryGetValue(from, out var targets))
+                evolutions.Add(from, targets = []);
+            targets.Add(to);
+        }
+        return evolutions.ToFrozenDictionary(pair => pair.Key, pair => pair.Value.ToArray());
     }
 
     // 두 타입의 상성 관계에 따른 데미지 배율
@@ -171,6 +198,30 @@ internal sealed class GameData
             options.Add(form);
         }
         return forms.ToFrozenDictionary(pair => pair.Key, pair => (IReadOnlyList<PokemonInfo>)pair.Value.AsReadOnly());
+    }
+
+    // 메가진화하려면 그 기술을 알고 있어야 하는 포켓몬 (6세대 ORAS: 레쿠쟈는 화룡점정)
+    private static FrozenDictionary<int, int> LoadMegaRequiredMoves(SqliteConnection connection,
+        FrozenDictionary<int, IReadOnlyList<PokemonInfo>> megaForms, FrozenDictionary<int, PokemonMoveInfo> moves)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT base_pokemon_id, move_id
+            FROM PokemonFormChange
+            WHERE method = 'mega' AND move_id IS NOT NULL
+            """;
+        using var reader = command.ExecuteReader();
+        var required = new Dictionary<int, int>();
+        while (reader.Read())
+        {
+            int baseId = reader.GetInt32(0), moveId = reader.GetInt32(1);
+            if (!megaForms.ContainsKey(baseId))
+                continue;
+            if (!moves.ContainsKey(moveId))
+                throw new InvalidDataException($"포켓몬 {baseId}의 메가진화에 필요한 기술 {moveId}가 없습니다.");
+            required.Add(baseId, moveId);
+        }
+        return required.ToFrozenDictionary();
     }
 
     private static FrozenDictionary<int, PokemonInfo> LoadPokemons(SqliteConnection connection)

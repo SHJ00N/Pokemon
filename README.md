@@ -37,10 +37,11 @@ dotnet run --project Client     # 터미널 3: 플레이어 2
 ### 게임 시작
 
 1. 두 클라이언트에서 닉네임을 입력합니다(띄어쓰기 없이 1~8글자, 서로 달라야 함).
-2. 플레이어 1은 로비에서 `1`(방 만들기), 플레이어 2는 `2`(방 목록)를 누른 뒤 그 방의 목록 번호를 입력합니다.
+2. 플레이어 1은 로비에서 `1`(1:1 방 만들기) 또는 `2`(2:2 AI 방 만들기), 플레이어 2는 `3`(방 목록)을 누른 뒤 그 방의 목록 번호를 입력합니다.
 3. 두 사람 모두 `1`(준비)을 누르면 포켓몬 선택 화면으로 넘어갑니다.
 4. 5분 안에 포켓몬 3마리를 고르고, 포켓몬마다 기술을 최대 4개 고릅니다. 포켓몬은 번호나 이름으로 고르고, `세대 3`, `타입 물`, `메가진화`로 목록을 좁힐 수 있습니다. 기술 선택에서 `0`을 누르면 무작위로 정해집니다. `취소`를 입력하면 마지막 선택을 되돌리고, `나가기`를 입력하면 방에서 나갑니다(팀을 낸 뒤 상대를 기다리는 중에도 가능).
 5. 둘 다 고르면 전투가 시작됩니다. 매 턴 `1` 싸운다(기술 선택), `2` 교체, `3` 항복 중에서 고르며, 제한시간은 60초입니다. 상대 3마리를 모두 쓰러뜨리면 이기고, 결과 화면에서 `1` 재도전, `2` 나가기를 고릅니다.
+6. 2:2 AI 대전은 이기면 결과 화면에서 `1` 진행하기를 골라 같은 팀으로(HP·PP 회복) 다음 AI와 싸웁니다. 1승마다 1점(연승)이 쌓이고, 로비 `4`(랭킹)에서 최고 연승 순위를 봅니다.
 
 ### 실행 환경
 
@@ -58,8 +59,10 @@ dotnet run --project Client     # 터미널 3: 플레이어 2
 | [Server/Program.cs](Server/Program.cs) | DB 로딩, TCP 연결 수락, 접속별 세션 실행 |
 | [Server/scripts/ClientSession.cs](Server/scripts/ClientSession.cs) | 접속 하나의 명령 수신, 상태 위임, 응답 송신 |
 | [Server/scripts/States](Server/scripts/States) | 서버에서 플레이어 상태별 명령 처리 |
-| [Server/scripts/RoomManager.cs](Server/scripts/RoomManager.cs) | 방 생성·입장·퇴장, 준비, 포켓몬 선택 검증 및 양쪽 통지 |
-| [Server/scripts/GameRoom.cs](Server/scripts/GameRoom.cs) | 호스트·참여자와 각자의 포켓몬 선택 보관 |
+| [Server/scripts/Lobby/RoomManager.cs](Server/scripts/Lobby/RoomManager.cs) | 방 생성·입장·퇴장, 준비, 포켓몬 선택 검증 및 양쪽 통지 |
+| [Server/scripts/Single](Server/scripts/Single) | 1:1 대전 진행: 행동 받기, 안내, 제한시간, 결과·재도전 |
+| [Server/scripts/Battle](Server/scripts/Battle) | 전투 규칙(엔진): 데미지·기술 효과·날씨. 1:1과 2:2가 함께 쓴다 |
+| [Server/scripts/Lobby/GameRoom.cs](Server/scripts/Lobby/GameRoom.cs) | 호스트·참여자와 각자의 포켓몬 선택 보관 |
 | [Shared/GameMessages.cs](Shared/GameMessages.cs) | 양쪽 프로젝트가 함께 사용하는 JSON 데이터 형식 |
 | [Server/tools/build_db.py](Server/tools/build_db.py) | PokéAPI CSV로 포켓몬 DB를 다시 만드는 스크립트 |
 | [Shared/CatalogCodec.cs](Shared/CatalogCodec.cs) | 포켓몬 목록 메시지의 압축(서버)·압축 풀기(클라이언트) |
@@ -90,20 +93,25 @@ dotnet run --project Client -- 192.168.0.10 5050     # 다른 컴퓨터의 서�
 | 상태 | 사용자 입력 | 서버에 전송하는 명령 | 처리 |
 | --- | --- | --- | --- |
 | Nickname | 닉네임 | `NAME <닉네임>` | 띄어쓰기 없이 1~8글자. 접속 중인 다른 플레이어와 겹치면 거절. 연결이 끊기면 다시 쓸 수 있음 |
-| Lobby | `1` | `1` | 방 생성 |
-| Lobby | `2` | `ROOM_LIST` | 방 목록 요청. 방 목록 화면으로 전환 |
+| Lobby | `1` | `1` | 1:1 방 생성 |
+| Lobby | `2` | `2` | 2:2 AI 방 생성 (아래 "2:2 AI 대전") |
+| Lobby | `3` | `ROOM_LIST` | 방 목록 요청. 방 목록 화면으로 전환. 목록에 대전 종류(1:1 / 2:2 AI)를 표시 |
 | Lobby (방 목록) | 목록 번호 | 그 방의 방 번호, 예: `1000` | 방 입장. 게임 중이거나 가득 찬 방은 클라이언트가 막음 |
 | Lobby (방 목록) | Enter | `ROOM_LIST` | 새로고침. `0`은 로비 메뉴로 돌아가며 서버에 보내지 않음 |
-| Lobby | `3` | `3` | 클라이언트 종료 |
+| Lobby | `4` | `RANKING` | 2:2 AI 대전 랭킹(최고 연승 상위 10명) 화면. Enter는 새로고침, `0`은 로비 메뉴로 돌아가며 서버에 보내지 않음 |
+| Lobby | `5` | (없음) | 클라이언트 종료 |
 | InRoom | `1` | `1` | 준비 |
 | InRoom | `2` | `2` | 방에서 나가기 |
 | InGame | 포켓몬 번호 3개 → 포켓몬마다 기술 번호 최대 4개 | `SELECT_TEAM [JSON]` | 서로 다른 포켓몬 3마리를 먼저 고르고(같은 종은 폼이 달라도 한 마리), 고른 순서대로 기술을 고른 뒤 한 번에 전송 |
 | InGame (행동 선택) | `1` 싸운다 → 기술 `1`~`4` | `USE_MOVE <1~4>` | 출전 중인 포켓몬의 기술 슬롯 사용. `0`은 뒤로 |
+| InGame (행동 선택) | `1` 싸운다 → `5` 메가진화 (→ 폼 번호) → 기술 번호 | `USE_MOVE <1~4> MEGA [폼 ID]` | 메가진화한 뒤 그 기술 사용. 메가진화할 수 있을 때(`BattleView.CanMegaEvolve`)만 `5`가 보이고, 안 골라도 됨. 폼이 둘 이상이면(`BattleView.MegaForms`, 리자몽·뮤츠의 X·Y) 폼 목록에서 고름. 폼 ID를 빼면 첫 폼 |
+| InGame (2:2 행동 선택) | `1` 싸운다 → 기술 번호 → 대상 번호 | `USE_MOVE <1~4> [TARGET <1~3>] [MEGA [폼 ID]]` | 대상 1·2 = 상대 왼쪽·오른쪽, 3 = 아군. 하나를 노리는 기술이고 고를 대상이 둘 이상일 때만 대상 메뉴가 뜸. 1:1 방에서 `TARGET`은 무시 |
 | InGame (행동 선택) | `2` 교체 → 목록 번호 | `SWITCH <1~3>` | 출전하지 않았고 쓰러지지 않은 포켓몬으로 교체. `0`은 뒤로 |
 | InGame (턴 도중 교체) | 목록 번호 | `SWITCH <1~3>` | 유턴·볼트체인지·막말내뱉기·배턴터치를 쓴 뒤(`CHOOSE_SWITCH_MIDTURN`) 내보낼 포켓몬. 취소할 수 없음 |
 | InGame (기절 후) | 목록 번호 | `SWITCH <1~3>` | 쓰러진 포켓몬 대신 내보낼 포켓몬. 뒤로 갈 수 없음 |
 | InGame (행동 선택·대기) | `3` 항복 → `1` 확인 | `SURRENDER` | 전투를 끝내고 상대가 승리. 양쪽 모두 결과 화면으로 이동. 확인에서 `0`은 뒤로. 상대의 행동을 기다리는 중에도 `3`으로 항복 가능 |
-| InGame (결과 화면) | `1` 재도전 | `REMATCH` | 양쪽 모두 신청하면 포켓몬 선택부터 다시 시작 |
+| InGame (결과 화면) | `1` 재도전 | `REMATCH` | 양쪽 모두 신청하면 포켓몬 선택부터 다시 시작. 2:2에서는 지거나 비겼을 때만 |
+| InGame (2:2 승리 결과 화면) | `1` 진행하기 | `CONTINUE` | 둘 다 고르면 처음에 고른 팀 그대로(HP·PP 모두 회복) 새 AI와 다음 전투 |
 | InGame (결과 화면) | `2` 나가기 | `LEAVE` | 방에서 나가 로비로 이동. 전투 중에 보내면 항복으로 처리 |
 
 포켓몬 선택 단계의 포켓몬 번호와 기술 번호는 DB의 ID입니다. 포켓몬 번호는 폼 번호로, 기본 폼은 전국도감 번호이고 리전폼 등 다른 폼은 10001 이후 번호입니다(예: 알로라 라이츄 10100). 메가진화·거다이맥스처럼 전투 중에만 되는 폼은 고를 수 없습니다. `USE_MOVE`의 숫자는 출전 중인 포켓몬의 현재 기술 목록에서 몇 번째 슬롯인지, `SWITCH`의 숫자는 팀 번호(선택한 순서 1~3)를 뜻합니다. 클라이언트 교체 목록의 번호는 교체 가능한 포켓몬만 다시 매긴 것이므로 팀 번호로 바꿔서 보냅니다.
@@ -117,7 +125,7 @@ dotnet run --project Client -- 192.168.0.10 5050     # 다른 컴퓨터의 서�
 | 메시지 | 의미와 클라이언트 처리 |
 | --- | --- |
 | `NAME_ACCEPTED <닉네임>` | 닉네임 설정 완료. `LobbyState`로 전환 |
-| `ROOM_LIST [JSON]` | 방 목록(`RoomSummary` 배열: 방 번호, 방장 닉네임, 인원, 게임 중 여부). 방 번호 순. 화면에는 `<방장 닉네임>의 방`으로 표시 |
+| `ROOM_LIST [JSON]` | 방 목록(`RoomSummary` 배열: 방 번호, 방장 닉네임, 인원, 게임 중 여부, 대전 종류 `Mode` = `1v1`·`2v2ai`). 방 번호 순. 화면에는 `<방장 닉네임>의 방`으로 표시 |
 | `CREATED <방 번호> <방장 닉네임>` | 생성 완료. `InRoomState`로 전환 |
 | `JOINED <방 번호> <방장 닉네임>` | 입장 완료. `InRoomState`로 전환 |
 | `PLAYER_JOINED` | 상대 입장 알림 |
@@ -128,9 +136,10 @@ dotnet run --project Client -- 192.168.0.10 5050     # 다른 컴퓨터의 서�
 | `LEFT` | 자신의 퇴장 완료. `LobbyState`로 전환 |
 | `ROOM_CLOSED` | 방 안이나 포켓몬 선택 중에 호스트가 나가서 방 종료. 참여자는 `LobbyState`로 전환 |
 | `GAME_STARTED` | 두 플레이어 모두 준비 완료. `InGameState`로 전환. 포켓몬·기술 선택 제한시간 5분(300초) 시작 |
-| `POKEMON_CATALOG <Base64>` | 포켓몬·타입·기술·배울 수 있는 기술 목록. JSON을 Brotli로 압축하고 Base64로 바꾼 한 줄(아래 "포켓몬 목록 압축") |
+| `POKEMON_CATALOG <Base64>` | 포켓몬·타입·기술·배울 수 있는 기술 목록. 기술에는 분류(`MoveView.Category`: 물리·특수·변화)가 있어 기술 선택 화면의 PP 옆에 표시(전투 화면 정보에는 넣지 않음). JSON을 Brotli로 압축하고 Base64로 바꾼 한 줄(아래 "포켓몬 목록 압축") |
 | `SELECTION_ACCEPTED` | 자신의 포켓몬·기술 선택 승인 |
-| `BATTLE_STATE {JSON}` | 전투 화면 정보(`BattleView`). 내 팀 3마리(HP·기술), 출전 번호, 상대 출전 포켓몬, 날씨·필드·공간 효과와 남은 턴(`FieldEffects`, 예: `["날씨: 비 (4턴)", "트릭룸 (2턴)"]`). 첫 수신 시 전투 화면으로 전환하고, 교체·각 공격·턴 끝 처리 후의 중간 결과를 각각 전송 |
+| `BATTLE_STATE {JSON}` | 전투 화면 정보(`BattleView`). 내 팀 3마리(HP·기술), 출전 번호, 상대 출전 포켓몬, 날씨·필드·공간 효과와 남은 턴(`FieldEffects`, 예: `["날씨: 비 (4턴)", "트릭룸 (2턴)"]`), 내 편·상대 편에만 걸린 효과(`SideEffects`·`OpponentSideEffects`, 예: `["리플렉터 (4턴)", "스텔스록", "압정뿌리기 2층"]`), 지금 고를 수 있는 메가진화 폼(`MegaForms`). 첫 수신 시 전투 화면으로 전환하고, 교체·각 공격·턴 끝 처리 후의 중간 결과를 각각 전송 |
+| `DOUBLE_STATE {JSON}` | 2:2 전투 화면 정보(`DoubleBattleView`): 내 팀 3마리, 우리 편 두 자리·상대 두 자리(`DoubleSlotView`, 빈 자리는 포켓몬 없음), 내 자리, 내 포켓몬 기술의 대상 종류(`MoveTargets`). 2:2에서는 `BATTLE_STATE` 대신 보냄. 메가진화 순간은 `DOUBLE_MEGA SELF|OPPONENT {JSON}` |
 | `BATTLE_LOG <문장>` | 받는 플레이어 시점의 전투 기록. 예: `내 파이리의 화염방사! 효과가 굉장했다! (180 데미지)` |
 | `BATTLE_EFFECT <타입 ID> <색상 RGB> <타입 이름> <SELF\|OPPONENT> <상성 배율>` | 공격 효과. `Client/resources/type_scripts/{타입 ID 두 자리}_attack_image.txt`의 컬러 문자 아트를 공격 방향에 맞춰 표시. 상성 배율은 서버 계산값이며, 빗나감·무효·미구현 공격은 0을 보내 타격음을 생략 |
 | `BATTLE_STATUS <상태 코드> <SELF\|OPPONENT>` | 상태이상 부여·발동 연출. 대상 포켓몬 기준으로 상태 타입 이미지를 덧그렸다가 지우며, 상태별 효과음을 재생 |
@@ -142,10 +151,16 @@ dotnet run --project Client -- 192.168.0.10 5050     # 다른 컴퓨터의 서�
 | `CHOOSE_SWITCH_MIDTURN` | 유턴·볼트체인지·막말내뱉기·배턴터치를 써서 턴 도중에 교체. 내보낼 포켓몬 선택. 받은 순간부터 60초 (넘기면 팀 순서가 가장 앞인 포켓몬). 고르면 남은 턴이 이어서 진행됨 |
 | `WAIT_SWITCH` | 상대가 쓰러진 포켓몬 대신, 또는 턴 도중 교체로 내보낼 포켓몬을 고르는 중 |
 | `LOCKED` | 이번 턴 행동이 정해져 있음(난동 기술·구르기·아이스볼·참기·소란피기, 2턴 기술의 공격 턴, 파괴광선 등의 반동으로 쉬는 턴). 선택 없이 대기 |
+| `OUT` | 2:2에서 내 포켓몬이 모두 쓰러짐. 팀원 혼자 계속 싸우는 동안 대기(항복은 가능) |
 | `BATTLE_END <WIN\|LOSE\|DRAW> [SURRENDER\|LEFT\|TIMEOUT]` | 전투 종료. 결과 화면에 재도전·나가기 메뉴 표시. 한쪽 팀 3마리가 모두 쓰러지면 이유 없이 보내고, 턴 끝 데미지로 양쪽이 함께 전멸하면 `DRAW`(상대의 마지막 포켓몬을 쓰러뜨린 턴에도 턴 끝 처리를 하므로, 그 데미지로 자신도 전멸하면 `DRAW`. 본가 게임은 쓰러뜨린 쪽이 이기지만 이 게임은 무승부로 정함). 항복으로 끝나면 `SURRENDER`, 상대가 나가거나 연결이 끊겨서 끝나면 `LEFT`(남은 쪽 `WIN`), 제한시간을 넘겨서 끝나면 `TIMEOUT`(양쪽 모두 넘기면 `DRAW`)이 붙음. 포켓몬 선택 시간 초과로 끝나면 전투 화면 없이 바로 보냄 |
 | `REMATCH_REQUESTED` | 자신의 재도전 신청 완료. 상대의 신청을 기다림 |
 | `PLAYER_REMATCH` | 상대가 재도전을 신청함 |
 | `REMATCH_STARTED` | 양쪽 모두 재도전을 신청함. 포켓몬 선택 화면으로 돌아감. 포켓몬 목록은 다시 보내지 않으므로 클라이언트가 이전 목록을 사용 |
+| `STREAK <연승>` | 2:2에서 `BATTLE_END` 바로 뒤에 보냄. 이번 도전에서 이긴 판 수(1승 = 1점) |
+| `CONTINUE_REQUESTED` | 2:2에서 자신의 진행하기 완료. 팀원을 기다림 |
+| `PLAYER_CONTINUE` | 2:2에서 팀원이 진행하기를 고름 |
+| `NEXT_BATTLE <몇 번째 전투>` | 2:2에서 둘 다 진행하기를 고름. 같은 팀으로 다음 전투가 시작되며 곧 첫 `DOUBLE_STATE`가 옴 |
+| `RANKING [JSON]` | 2:2 AI 대전 랭킹(`RankingEntry` 배열: 닉네임, 최고 연승). 연승이 높은 순 |
 | `RETURN_TO_ROOM <방 번호> <방장 닉네임>` | 포켓몬 선택 중에 참여자가 나갔을 때 호스트를 `InRoomState`로 복귀 |
 | `ERROR <설명>` | 명령 오류 또는 선택 검증 실패. 사슬묶기·도발 등으로 쓸 수 없는 기술을 고르면 `ERROR 도발 때문에 칼춤을 쓸 수 없습니다.`처럼 이유를 보내며, `CHOOSE_ACTION` 상태 그대로 다시 고름 |
 
@@ -275,7 +290,7 @@ SELECT_TEAM [{"PokemonId":4,"MoveIds":[53,394,200,264]},{"PokemonId":25,"MoveIds
 
 ### 포켓몬 목록 압축
 
-게임이 시작될 때 보내는 포켓몬 목록(`POKEMON_CATALOG`)은 팀에 넣을 수 있는 폼과 그 폼들이 배우는 기술 598개를 포함하는 가장 큰 메시지입니다. 같은 필드 이름과 타입 정보(`{"TypeId":10,"Name":"불꽃","ColorRgb":"#EE8130"}`)가 포켓몬·기술마다 반복되므로 압축이 잘 됩니다. [CatalogCodec](Shared/CatalogCodec.cs)이 다음 순서로 변환하며, 서버와 클라이언트가 같은 파일을 씁니다.
+게임이 시작될 때 보내는 포켓몬 목록(`POKEMON_CATALOG`)은 팀에 넣을 수 있는 폼 740개(DB의 742개에서 루브도·안농 제외)와 그 폼들이 배우는 기술 597개(스케치 제외)를 포함하는 가장 큰 메시지입니다(JSON 420,381B → Brotli·Base64 53,861B, −87%). 같은 필드 이름과 타입 정보(`{"TypeId":10,"Name":"불꽃","ColorRgb":"#EE8130"}`)가 포켓몬·기술마다 반복되므로 압축이 잘 됩니다. [CatalogCodec](Shared/CatalogCodec.cs)이 다음 순서로 변환하며, 서버와 클라이언트가 같은 파일을 씁니다.
 
 | 단계 | 1,139폼 (6세대 기준으로 바꾸기 전) | 압축을 넣을 때 (649마리) |
 | --- | --- | --- |
@@ -387,7 +402,7 @@ GameData 객체의 경우 RoomManager 객체가 소유하고 있습니다.
 double multiplier = data.GetMultiplier(move.TypeId, defender.Type1Id);
 ```
 
-기술별 상태이상 정보는 `data.MoveStatusEffectsByMoveId[move.Id]`, 상태 정의는 `data.StatusConditionsById[effect.StatusId]`로 조회합니다. 확률뿐 아니라 적용 대상·시점·추첨 그룹도 함께 확인해야 합니다. 데이터 범위와 필드 의미는 [DB 설명](Server/resources/db/README.md)에 정리되어 있습니다. 이 데이터로 8종 상태이상의 적용·해제와 턴 처리를 [RoomManager.Status.cs](Server/scripts/RoomManager.Status.cs)에서 구현했습니다(아래 "상태이상" 참고).
+기술별 상태이상 정보는 `data.MoveStatusEffectsByMoveId[move.Id]`, 상태 정의는 `data.StatusConditionsById[effect.StatusId]`로 조회합니다. 확률뿐 아니라 적용 대상·시점·추첨 그룹도 함께 확인해야 합니다. 데이터 범위와 필드 의미는 [DB 설명](Server/resources/db/README.md)에 정리되어 있습니다. 이 데이터로 8종 상태이상의 적용·해제와 턴 처리를 [Battle.Status.cs](Server/scripts/Battle/Battle.Status.cs)에서 구현했습니다(아래 "상태이상" 참고).
 
 예를 들어 기술 사용 기능은 다음 순서로 추가합니다.
 
@@ -403,16 +418,20 @@ double multiplier = data.GetMultiplier(move.TypeId, defender.Type1Id);
 
 ### 현재 구현된 전투
 
-- 양쪽 팀 선택이 끝나면 서버가 플레이어마다 [BattleSide](Server/scripts/BattleSide.cs)(팀, 출전 번호, 이번 턴 선택)를 만들고, 포켓몬마다 [BattlePokemon](Server/scripts/BattlePokemon.cs)을 만듭니다. 레벨 50, 개체값 31(6V), 노력치 0, 성격 보정 없이 실제 능력치를 계산합니다(HP = 종족값 + 75, 나머지 = 종족값 + 20).
-- 매 턴 양쪽이 동시에 기술(`RoomManager.UseMove`) 또는 교체(`RoomManager.SwitchPokemon`)를 고릅니다. 둘 다 고르면 `RoomManager.TryResolveTurn`이 교체를 먼저 처리한 뒤, 우선도 → 스피드 → 무작위 순으로 공격합니다. 그래서 상대가 교체하면 공격은 새로 나온 포켓몬이 맞습니다.
+- 양쪽 팀 선택이 끝나면 서버가 전투 [Battle](Server/scripts/Battle/Battle.cs)을 만듭니다. 전투 규칙(엔진)은 방·접속을 모르고, 1:1 진행([Single](Server/scripts/Single))이 행동을 넘기면 다음 입력이 필요할 때까지 진행한 뒤 기다리는 것(`TurnProgress`)을 돌려줍니다. 전투 하나는 세 단위로 나뉩니다.
+  - 편 [BattleSide](Server/scripts/Battle/BattleSide.cs): 팀 전체, 리플렉터·순풍 같은 편 전체 효과, 압정뿌리기 같은 설치기
+  - 자리 [BattleSlot](Server/scripts/Battle/BattleSlot.cs): 지금 나와 있는 포켓몬과 이번 턴 선택, 희망사항·미래예지처럼 그 자리에 걸린 효과. 1:1은 편마다 한 자리이고, 2:2는 두 자리
+  - 플레이어 [BattlePlayer](Server/scripts/Battle/BattlePlayer.cs): 접속(AI면 없음), 맡은 포켓몬, 메가진화 사용 여부(플레이어마다 한 번)
+- 포켓몬마다 [BattlePokemon](Server/scripts/Battle/BattlePokemon.cs)을 만듭니다. 레벨 50, 개체값 31(6V), 노력치 0, 성격 보정 없이 실제 능력치를 계산합니다(HP = 종족값 + 75, 나머지 = 종족값 + 20).
+- 매 턴 양쪽이 동시에 기술(`RoomManager.UseMove`) 또는 교체(`RoomManager.SwitchPokemon`)를 고릅니다. 둘 다 고르면 `Battle.ResolveTurn`이 교체를 먼저 처리한 뒤, 우선도 → 스피드 → 무작위 순으로 공격합니다. 그래서 상대가 교체하면 공격은 새로 나온 포켓몬이 맞습니다.
 - 이번 턴에 먼저 쓰러진 포켓몬은 공격하지 못합니다. 쓰러진 쪽은 다음 포켓몬을 골라야 하며(`CHOOSE_SWITCH`), 이 교체는 턴을 쓰지 않아 상대가 추가로 공격하지 않습니다. 팀 3마리가 모두 쓰러지면 패배입니다.
-- 전투 규칙은 **6세대 기준**입니다. 데미지는 6세대 공식으로 계산합니다(`RoomManager.CalculateDamage`). 물리/특수 구분, 타입 상성(듀얼 타입은 곱함), 자속 1.5배, 난수 0.85~1.00, 명중률, 능력치 랭크, 급소, 날씨·필드를 반영합니다. 특성과 지닌 도구는 사용하지 않습니다.
-- 6세대 기준으로 기술 598개를 선택할 수 있습니다. 메타몽(변신)·안농(잠재파워)·루브도(스케치)처럼 기술이 하나뿐인 포켓몬도 그 기술을 선택해 팀에 넣을 수 있습니다.
+- 전투 규칙은 **6세대 기준**입니다. 데미지는 6세대 공식으로 계산합니다(`Battle.CalculateDamage`). 물리/특수 구분, 타입 상성(듀얼 타입은 곱함), 자속 1.5배, 난수 0.85~1.00, 명중률, 능력치 랭크, 급소, 날씨·필드를 반영합니다. 특성과 지닌 도구는 사용하지 않습니다.
+- 6세대 기준으로 기술 598개를 선택할 수 있습니다. 기술이 하나뿐인 **메타몽**(변신)은 그 기술을 선택해 팀에 넣을 수 있습니다. **루브도**(스케치)는 1대1에서 쓸모가 없어 2대2 대전을 만들 때 열기로 하고, **안농**(잠재파워)과 함께 지금은 막아 둡니다(`RoomManager.BlockedSpeciesIds`, 포켓몬 목록에도 보내지 않음).
 - 화상이면 물리 기술 데미지가 절반이 됩니다.
 
 ### 상태이상 (6세대 규칙)
 
-DB의 `StatusCondition`·`MoveStatusEffect`에 있는 8종을 구현했습니다. 기술 실행과 상태이상 처리는 [RoomManager.Status.cs](Server/scripts/RoomManager.Status.cs), 포켓몬별 상태는 [BattlePokemon](Server/scripts/BattlePokemon.cs)에 있습니다.
+DB의 `StatusCondition`·`MoveStatusEffect`에 있는 8종을 구현했습니다. 기술 실행과 상태이상 처리는 [Battle.Status.cs](Server/scripts/Battle/Battle.Status.cs), 포켓몬별 상태는 [BattlePokemon](Server/scripts/Battle/BattlePokemon.cs)에 있습니다.
 
 | 상태 | 교체 시 | 효과 |
 | --- | --- | --- |
@@ -442,7 +461,7 @@ DB의 `StatusCondition`·`MoveStatusEffect`에 있는 8종을 구현했습니다
 
 ### 공격기 추가 효과 (6세대 규칙)
 
-DB의 `MoveMeta`·`MoveStatChange`를 읽어 `RoomManager.UseDamagingMove`([RoomManager.Status.cs](Server/scripts/RoomManager.Status.cs))에서 처리합니다. 추가 효과는 실패해도 따로 알리지 않습니다.
+DB의 `MoveMeta`·`MoveStatChange`를 읽어 `Battle.UseDamagingMove`([Battle.Status.cs](Server/scripts/Battle/Battle.Status.cs))에서 처리합니다. 추가 효과는 실패해도 따로 알리지 않습니다.
 
 - **연속기:** 2~5회 기술은 2·3회 각 1/3, 4·5회 각 1/6. 두번차기 등은 2회 고정. 명중 판정은 첫 타만 하고, 급소는 타격마다 판정합니다. 기록은 `3번 맞았다! (12 + 급소 21 + 13 데미지)`처럼 남습니다. 트리플킥은 타격마다 명중 판정을 하고 위력이 10·20·30으로 오릅니다.
 - **상대 능력치 하락:** 사이코키네시스(10% 특방 -1), 로킥(스피드 -1) 등. 확률은 기술당 한 번 판정하고, 상대가 쓰러졌거나 대타가 맞았거나 흰안개가 있으면 없습니다.
@@ -454,7 +473,7 @@ DB의 `MoveMeta`·`MoveStatChange`를 읽어 `RoomManager.UseDamagingMove`([Room
 
 ### 위력이 바뀌는 공격기·정해진 데미지 (6세대 규칙)
 
-[RoomManager.Power.cs](Server/scripts/RoomManager.Power.cs)에 있습니다. 위력은 `BasePower`, 정해진 데미지는 `FixedDamage`가 계산합니다.
+[Battle.Power.cs](Server/scripts/Battle/Battle.Power.cs)에 있습니다. 위력은 `BasePower`, 정해진 데미지는 `FixedDamage`가 계산합니다.
 
 - **조건이 맞으면 위력 2배:** 객기(자신이 화상·독·마비), 병상첨병(상대 상태이상), 베놈쇼크(상대 독), 정신차리기(상대 마비, 맞히면 마비가 풀림), 잠깨움뺨치기(상대 잠듦, 맞히면 깨어남), 리벤지·눈사태(이번 턴에 먼저 맞음), 소금물(상대 HP 절반 이하), 보복(상대가 먼저 행동함), 승부굳히기(상대가 이번 턴에 이미 데미지를 입음), 원수갚기(지난 턴에 우리 편이 쓰러짐), 애크러뱃(지닌 도구가 없어서 항상), 크로스플레임·크로스썬더(이번 턴 바로 앞에 짝 기술이 나옴)
 - **따라가때리기:** 상대가 교체하려고 하면 교체하기 전에 위력 2배로 공격합니다. 그 공격으로 쓰러지면 교체하지 않고 턴 끝에 다음 포켓몬을 고릅니다.
@@ -486,7 +505,7 @@ DB의 `MoveMeta`·`MoveStatChange`를 읽어 `RoomManager.UseDamagingMove`([Room
 
 ### 공격기의 특수한 동작 (6세대 규칙)
 
-[RoomManager.Attack.cs](Server/scripts/RoomManager.Attack.cs)에 있습니다.
+[Battle.Attack.cs](Server/scripts/Battle/Battle.Attack.cs)에 있습니다.
 
 - **자폭·대폭발:** 쓰면 빗나가거나 막혀도 자신이 쓰러집니다.
 - **반동으로 쉬기:** 파괴광선·블라스트번·하이드로캐논·하드플랜트·기가임팩트·암석포·시간의포효는 맞히면(대타 포함) 다음 턴에 "공격의 반동으로 움직일 수 없다!"로 쉽니다(`LOCKED`). 빗나가거나 효과가 없으면 쉬지 않습니다.
@@ -511,13 +530,40 @@ DB의 `MoveMeta`·`MoveStatChange`를 읽어 `RoomManager.UseDamagingMove`([Room
 - **원념**을 쓴 포켓몬이 다음 행동 전에 상대의 직접 공격으로 쓰러지면, 그 공격에 사용한 슬롯의 PP가 0이 됩니다.
 - **초승달춤**은 다음에 나오는 포켓몬의 HP와 상태이상을 회복시키고 PP를 모두 채웁니다.
 
+### 메가진화
+
+- 6세대 메가진화 48폼(46마리)만 됩니다(`PokemonFormChange`의 `mega`, 폼 번호 10090까지). 리자몽·뮤츠는 X·Y 중 하나를 골라 메가진화합니다. 원시회귀(원시가이오가·원시그란돈)는 지닌 도구가 없는 게임이라 넣지 않았습니다.
+- 한 전투에 한 번, 팀에서 한 마리만 메가진화할 수 있습니다. 변신한 포켓몬은 메가진화할 수 없습니다.
+- 레쿠쟈는 기술 화룡점정을 알고 있어야 메가진화할 수 있습니다(6세대 ORAS, `GameData.MegaRequiredMoveByBaseId`).
+- 메가진화를 고르면 그 턴의 교체가 끝난 뒤, **어느 기술보다도 먼저** 메가진화합니다(6세대, `Battle.ResolveTurn`). 그래서 상대가 더 빨라도 메가진화한 모습으로 맞습니다(예: 메가리자몽X는 비행 타입이 없어져 지진을 맞음). 양쪽 모두 메가진화하면 빠른 쪽부터 합니다.
+- 그 턴의 행동 순서는 **메가진화 전 스피드**로 정하고, 다음 턴부터 메가 폼의 스피드를 씁니다(6세대 규칙. 7세대부터는 메가진화한 스피드로 정함). 예: 메가독침붕은 메가진화한 턴에는 원래 스피드로 움직입니다.
+- 상대의 교체에 따라가때리기를 쓰는 포켓몬은 따라가때리기 직전에 메가진화합니다.
+- 메가진화하면 타입·능력치(HP 제외)가 메가 폼 것으로 바뀌고, 교체해도 그 전투가 끝날 때까지 메가 폼으로 남습니다. 특성이 없는 게임이라 메가 폼의 특성은 반영하지 않습니다.
+- 서버는 메가진화한 순간 `BATTLE_MEGA SELF {JSON}`(내 포켓몬) / `BATTLE_MEGA OPPONENT {JSON}`(상대 포켓몬)을 보내고, 클라이언트는 연출 뒤 화면을 그 `BattleView`로 바꿉니다.
+
+### 2:2 AI 대전
+
+설계: [docs/design/2026-11-26-double-ai-battle.md](docs/design/2026-11-26-double-ai-battle.md). 방과 더블배틀 뼈대, AI 팀 만들기, 연승·랭킹까지 되어 있습니다. AI의 기술·대상 고르기와 교체 판단은 아직 무작위입니다.
+
+- 로비 `2`로 2:2 AI 방을 만들고, 팀원이 방 목록에서 들어와 둘 다 준비하면 각자 3마리를 고릅니다. 같은 종 금지는 각자 3마리 안에서만입니다.
+- 필드에 우리 편 두 자리(방장, 참가자)와 AI 두 자리가 있고, 각자 자기 자리만 조종합니다. AI 편은 트레이너 하나가 6마리를 들고 두 자리를 씁니다([Server/scripts/Double](Server/scripts/Double)).
+- 기술 대상은 DB의 `MoveMeta.target`을 따릅니다. 하나를 노리는 기술은 `TARGET`으로 고르고, 고른 대상이 그 턴에 먼저 쓰러졌으면 다른 상대에게 갑니다. 상대 모두(`all-opponents`)·주변 모두(`all-other-pokemon`, 아군 포함) 기술은 대상이 둘 이상이면 데미지 0.75배입니다(`Battle.ResolveTargets`).
+- 2:2 로그는 맞은 포켓몬을 `X의 Y! [상대 Z] ...`처럼 함께 적습니다. 1:1 로그는 그대로입니다.
+- 내 3마리가 모두 쓰러지면 그 자리는 비고(`BattleSlot.Vacant`) `OUT`을 받으며, 팀원 혼자 계속합니다. 우리 편 6마리가 모두 쓰러지면 둘 다 집니다.
+- 한 사람이 항복하거나 나가면 우리 편이 집니다(`BATTLE_END LOSE SURRENDER`, 남은 사람에게 `BATTLE_END LOSE LEFT`). 포켓몬 선택 시간 초과는 둘 다 `BATTLE_END LOSE TIMEOUT`.
+- 화면 정보는 `DOUBLE_STATE {DoubleBattleView}`(메가진화 순간은 `DOUBLE_MEGA SELF|OPPONENT {...}`)로, 받는 사람 기준의 내 팀 3마리·우리 편 두 자리·상대 두 자리·내 포켓몬 기술의 대상 종류(`MoveTargets`)를 담습니다. 클라이언트는 첫 `DOUBLE_STATE`를 받으면 2:2 화면([Client/scripts/Double](Client/scripts/Double))으로 바뀝니다. 1단계 화면은 공격·교체 연출 없이 정지 그림입니다.
+- **AI 팀**([AiTeamBuilder.cs](Server/scripts/Double/AiTeamBuilder.cs)): 플레이어가 고를 수 있는 포켓몬 중 최종 진화체(고를 수 있는 폼으로 더 진화하지 않음, `PokemonEvolution`)에서 서로 다른 종 6마리. 메가진화할 수 있으면 처음부터 메가 폼으로 나옵니다(리자몽·뮤츠는 X·Y 무작위). 기술은 자기 타입 공격 1, 가장 큰 약점을 견제하는 공격 1, 변화기 1, 무작위 공격 1이며, 후보는 플레이어가 고를 수 있는 기술(6세대, Z·다이맥스 없음)에서 항상 실패하는 기술과 튀어오르기를 뺀 것입니다. 공격 기술은 위력 70 이상만 쓰고, 일격필살기(가위자르기·뿔드릴·땅가르기·절대영도)는 위력이 없어도 넣으며, 자이로볼·로킥처럼 위력이 정해지지 않은 기술은 뺍니다. 서버 콘솔에 `방 N AI 팀: 이름#번호(기술#번호/...)`로 남깁니다.
+- **연승·점수:** 이기면 1점(연승 +1)이고 `BATTLE_END` 뒤에 `STREAK <연승>`을 보냅니다. 결과 화면에서 둘 다 `1` 진행하기(`CONTINUE`)를 고르면 처음에 고른 포켓몬·기술 그대로 다시 만들어(HP·PP·상태이상·랭크·메가진화 모두 처음 상태) 새 AI 팀과 다음 전투를 합니다. 포켓몬은 다시 고르지 않습니다.
+- 지거나 비기면 그 도전이 끝나고, `1` 재도전은 1:1처럼 둘 다 신청하면 팀 선택부터 다시 하며 연승은 0부터입니다.
+- **랭킹**([Ranking.cs](Server/scripts/Double/Ranking.cs)): 닉네임별 최고 연승을 서버 실행 폴더의 `ranking.json`에 저장합니다. 이길 때마다 바로 기록하므로 도중에 나가도 남습니다. 로비 `4`에서 상위 10명을 봅니다.
+
 ### 싱글배틀에서 실패하는 기술
 
-날따름, 분노가루, 도우미, 사이드체인지, 아로마미스트, 자기장조작, 당신먼저, 순서미루기는 선택할 수 있으며 사용하면 "하지만 실패했다!"가 표시됩니다(`FailingMoveIds`). [RoomManager.Status.cs](Server/scripts/RoomManager.Status.cs)
+날따름, 분노가루, 도우미, 사이드체인지, 아로마미스트, 자기장조작, 당신먼저, 순서미루기는 선택할 수 있으며 사용하면 "하지만 실패했다!"가 표시됩니다(`FailingMoveIds`). [Battle.Status.cs](Server/scripts/Battle/Battle.Status.cs)
 
 ### 날씨·필드 (6세대 규칙)
 
-[RoomManager.Field.cs](Server/scripts/RoomManager.Field.cs)에 있습니다. 기술로 만든 날씨·필드는 쓴 턴을 포함해 5턴 동안 이어지고(턴이 끝날 때 줄어듦), 같은 것이 이미 있으면 실패합니다. 날씨와 필드는 하나씩만 있고 새로 만들면 바뀝니다. 전투 화면 맨 윗줄에 `날씨: 비 (4턴)  필드: 그래스필드 (3턴)  트릭룸 (2턴)`처럼 날씨·필드·트릭룸·중력·원더룸·흙놀이·물놀이·페어리록을 남은 턴(쓴 턴 포함, 턴이 끝날 때 줄어듦)과 함께 표시합니다.
+[Battle.Field.cs](Server/scripts/Battle/Battle.Field.cs)에 있습니다. 기술로 만든 날씨·필드는 쓴 턴을 포함해 5턴 동안 이어지고(턴이 끝날 때 줄어듦), 같은 것이 이미 있으면 실패합니다. 날씨와 필드는 하나씩만 있고 새로 만들면 바뀝니다. 전투 화면 맨 윗줄에 `날씨: 비 (4턴)  필드: 그래스필드 (3턴)  트릭룸 (2턴)`처럼 날씨·필드·트릭룸·중력·원더룸·흙놀이·물놀이·페어리록을 남은 턴(쓴 턴 포함, 턴이 끝날 때 줄어듦)과 함께 표시합니다.
 
 | 날씨 | 효과 |
 | --- | --- |
@@ -532,7 +578,7 @@ DB의 `MoveMeta`·`MoveStatChange`를 읽어 `RoomManager.UseDamagingMove`([Room
   - 그래스필드: 풀 기술 1.5배, 턴 끝에 최대 HP 1/16 회복, 땅에 있는 상대에게 지진·땅고르기·매그니튜드 위력 절반
   - 미스트필드: 상태이상·혼란·하품에 걸리지 않음(잠자기도 실패), 땅에 있는 상대에게 드래곤 기술 위력 절반
   - 일렉트릭필드: 전기 기술 1.5배, 잠들지 않음(하품·잠자기 포함)
-- **중력** (5턴): 명중률 5/3배, 비행 타입도 땅 기술을 맞음. 공중날기·뛰어오르기·프리폴·점프킥·무릎차기·튀어오르기·전자부유·텔레키네시스를 쓸 수 없고, 공중에 있던 포켓몬은 떨어집니다.
+- **중력** (5턴): 명중률 5/3배, 비행 타입도 땅 기술을 맞음. 기술 플래그 `gravity`가 있는 기술(공중날기·뛰어오르기·프리폴·점프킥·무릎차기·튀어오르기·전자부유·텔레키네시스·플라잉프레스·둥실둥실폴)은 고를 수 없고(기술 목록에 `(중력 제한)` 표시), 잠꼬대 등으로 불러와도 실패합니다. 공중에 있던 포켓몬은 떨어집니다.
 - **원더룸** (5턴, 다시 쓰면 끝남): 방어와 특수방어 실제 능력치가 바뀝니다(랭크는 그대로).
 - **흙놀이·물놀이** (5턴): 전기·불꽃 기술 위력 1/3
 - **플라스마샤워** (우선도 +1): 그 턴에 노말 타입 기술이 전기 타입이 됩니다.
@@ -541,7 +587,7 @@ DB의 `MoveMeta`·`MoveStatChange`를 읽어 `RoomManager.UseDamagingMove`([Room
 
 ### 교체·설치기·묶기 (6세대 규칙)
 
-[RoomManager.Switch.cs](Server/scripts/RoomManager.Switch.cs)에 있습니다.
+[Battle.Switch.cs](Server/scripts/Battle/Battle.Switch.cs)에 있습니다.
 
 - **턴 도중 교체:** 유턴·볼트체인지(맞히면, 대타가 맞거나 상대가 쓰러져도), 막말내뱉기(상대 공격·특수공격 -1 뒤, 능력치가 내려가지 않아도), 배턴터치를 쓰면 서버가 턴 처리를 멈추고 `CHOOSE_SWITCH_MIDTURN`을 보냅니다. 고른 포켓몬과 교체한 뒤 남은 턴(상대의 행동, 턴 끝 처리)을 이어서 진행합니다. 교체 막기·묶기에 걸려 있어도 교체할 수 있습니다. 교체할 포켓몬이 없으면 교체하지 않습니다(배턴터치는 실패).
 - **강제 교체:** 울부짖기·날려버리기(우선도 -6, 방어·대타를 무시)는 상대의 남은 포켓몬 중 무작위로 끌어내고, 남은 포켓몬이 없거나 뿌리박기 중이면 실패합니다. 드래곤테일·배대뒤치기는 맞으면(대타가 맞은 것은 제외) 같은 방법으로 끌어냅니다. 끌려 나온 포켓몬은 그 턴에 행동하지 않습니다.
@@ -561,7 +607,7 @@ DB의 `MoveMeta`·`MoveStatChange`를 읽어 `RoomManager.UseDamagingMove`([Room
 
 ### 능력치 랭크·급소·우리 편 효과 (6세대 규칙)
 
-[RoomManager.Stats.cs](Server/scripts/RoomManager.Stats.cs)에 있습니다. 기술의 능력치 변화(칼춤 공격 +2 등)는 DB의 `MoveStatChange`에서 읽습니다([DB 설명](Server/resources/db/README.md) "기술 부가 효과와 능력치 변화"). 능력치만 바꾸는 6세대까지의 변화 기술은 모두 이 데이터로 처리하고, 다른 효과가 함께 있는 기술(비축하기·충전·추억의선물·안개제거 등)은 코드에서 따로 처리합니다. 조건이 붙은 6세대 기술도 구현했습니다: 일구기(땅에 있는 풀 타입 공격·특공 +1)·플라워가드(풀 타입 방어 +1)는 양쪽 포켓몬 중 해당하는 쪽만 올리고 없으면 실패, 베놈트랩은 상대가 독·맹독일 때만 공격·특공·스피드 -1, 지오컨트롤은 한 턴 모은 뒤 특공·특방·스피드 +2(`LOCKED`). 막말내뱉기는 교체 기술, 아로마미스트·자기장조작은 실패하는 기술로 따로 처리합니다(`ConditionalStatMoveIds`).
+[Battle.Stats.cs](Server/scripts/Battle/Battle.Stats.cs)에 있습니다. 기술의 능력치 변화(칼춤 공격 +2 등)는 DB의 `MoveStatChange`에서 읽습니다([DB 설명](Server/resources/db/README.md) "기술 부가 효과와 능력치 변화"). 능력치만 바꾸는 6세대까지의 변화 기술은 모두 이 데이터로 처리하고, 다른 효과가 함께 있는 기술(비축하기·충전·추억의선물·안개제거 등)은 코드에서 따로 처리합니다. 조건이 붙은 6세대 기술도 구현했습니다: 일구기(땅에 있는 풀 타입 공격·특공 +1)·플라워가드(풀 타입 방어 +1)는 양쪽 포켓몬 중 해당하는 쪽만 올리고 없으면 실패, 베놈트랩은 상대가 독·맹독일 때만 공격·특공·스피드 -1, 지오컨트롤은 한 턴 모은 뒤 특공·특방·스피드 +2(`LOCKED`). 막말내뱉기는 교체 기술, 아로마미스트·자기장조작은 실패하는 기술로 따로 처리합니다(`ConditionalStatMoveIds`).
 
 - **랭크:** 공격·방어·특공·특방·스피드·명중률·회피율이 -6~+6. 배율은 +1 ×1.5, +2 ×2 … / -1 ×2/3, -2 ×1/2 …, 명중률·회피율은 +1 ×4/3 … / -1 ×3/4 …. 교체하면 초기화되고, 화면에는 HP 아래에 `공격 +2 스피드 -1`처럼 표시됩니다.
 - **능력치 올리기 (36개 전부):** 칼춤, 나쁜음모, 철벽, 망각술, 고속이동, 그림자분신, 명상, 벌크업, 용의춤, 성장(+1), 껍질깨기(공·특공·스피드 +2, 방어·특방 -1), 코스믹파워, 똬리틀기, 요가포즈, 단단해지기, 작아지기(회피율 +2), 껍질에숨기, 웅크리기, 배리어, 녹기, 각지기, 반딧불(특공 +3), 멀리짖기, 록커트, 방어지령, 손톱갈기, 바디퍼지, 나비춤, 기어체인지, 분발, 코튼가드(방어 +3)
@@ -574,6 +620,7 @@ DB의 `MoveMeta`·`MoveStatChange`를 읽어 `RoomManager.UseDamagingMove`([Room
 - **뽐내기·부추기기:** 상대 공격 +2 / 특공 +1 후 혼란
 - **급소:** 급소 랭크 0 → 1/16, 1 → 1/8, 2 → 1/2, 3 이상 → 반드시. 기충전은 +2, 급소에 잘 맞는 기술(베어가르기·스톤에지 등, DB `MoveMeta.crit_rate`)은 +1, 업어후리기·얼음숨결은 항상 급소입니다. 데미지 1.5배이고, 공격 쪽의 불리한 랭크·방어 쪽의 유리한 랭크·리플렉터·빛의장막을 무시합니다. 상대 편에 주술이 있으면 급소에 맞지 않습니다.
 - **우리 편 효과:** 리플렉터(물리 절반)·빛의장막(특수 절반)·흰안개·주술 5턴, 순풍(스피드 2배) 4턴. 같은 효과가 남아 있으면 실패합니다.
+  - 화면 표시: 각 편의 포켓몬 정보 상자 바로 아래 줄에 `리플렉터 (4턴)  빛의장막 (2턴)  스텔스록  압정뿌리기 2층`처럼 그 편에 걸린 효과를 표시합니다. 리플렉터·빛의장막·신비의부적·흰안개·순풍·주술은 남은 턴(쓴 턴 포함, 턴이 끝날 때 줄어듦)과 함께, 설치기(스텔스록·압정뿌리기·독압정·끈적끈적네트)는 깔린 편에 층수와 함께 나옵니다.
 - **트릭룸:** 5턴 동안 같은 우선도에서 스피드가 느린 쪽이 먼저 행동합니다. 트릭룸 중에 다시 쓰면 풀립니다.
 - **초기화·교환:** 흑안개(양쪽 랭크 초기화), 클리어스모그(맞은 상대 랭크 초기화), 안개제거(상대 회피율 -1, 상대 편 리플렉터·빛의장막·흰안개·신비의부적 제거, 양쪽 편 설치기 제거), 자기암시(상대 랭크 복사), 파워스왑·가드스왑·하트스왑(랭크 교환), 파워셰어·가드셰어(실제 능력치 평균, 교체하면 원래대로)
 - **배턴터치:** 기술을 쓴 뒤 턴 도중에 고른 포켓몬(`CHOOSE_SWITCH_MIDTURN`)과 교체하면서 랭크·기충전·혼란·아쿠아링·뿌리박기·대타·씨뿌리기·저주·멸망 카운트·록온·전자부유·텔레키네시스·회복봉인·파워트릭을 넘겨줍니다. 교체할 포켓몬이 없으면 실패합니다.
@@ -581,7 +628,7 @@ DB의 `MoveMeta`·`MoveStatChange`를 읽어 `RoomManager.UseDamagingMove`([Room
 
 ### HP 회복 (6세대 규칙)
 
-[RoomManager.Heal.cs](Server/scripts/RoomManager.Heal.cs)에 있습니다. HP가 가득 차 있으면 "하지만 실패했다!"가 나옵니다.
+[Battle.Heal.cs](Server/scripts/Battle/Battle.Heal.cs)에 있습니다. HP가 가득 차 있으면 "하지만 실패했다!"가 나옵니다.
 
 - **최대 HP 50% 회복:** HP회복, 알낳기, 우유마시기, 게으름피우기, 회복지령, 아침햇살·광합성·달빛(쾌청이면 2/3, 비·모래바람·싸라기눈이면 1/4), 날개쉬기(그 턴이 끝날 때까지 비행 타입이 없어짐)
 - **희망사항:** 다음 턴이 끝날 때 그 자리의 포켓몬이 쓴 포켓몬의 최대 HP 절반만큼 회복
@@ -593,7 +640,7 @@ DB의 `MoveMeta`·`MoveStatChange`를 읽어 `RoomManager.UseDamagingMove`([Room
 
 ### 방어·보호 (6세대 규칙)
 
-[RoomManager.Protect.cs](Server/scripts/RoomManager.Protect.cs)에 있습니다.
+[Battle.Protect.cs](Server/scripts/Battle/Battle.Protect.cs)에 있습니다.
 
 - **방어·판별** (우선도 +4): 그 턴에 상대를 노리는 기술을 막습니다. 버티기·패스트가드와 연속 사용 횟수를 함께 세며, 연속으로 쓰면 성공 확률이 1/3, 1/9 … 로 줄어듭니다. 그 턴에 마지막으로 행동하면(예: 상대가 교체) 실패합니다.
 - **버티기** (우선도 +4): 그 턴에 쓰러질 공격을 맞아도 HP 1로 버팁니다.
@@ -612,7 +659,7 @@ DB의 `MoveMeta`·`MoveStatChange`를 읽어 `RoomManager.UseDamagingMove`([Room
 
 ### 기술 제한·지속 효과·타입·다른 기술 쓰기 (6세대 규칙)
 
-[RoomManager.Effect.cs](Server/scripts/RoomManager.Effect.cs)와 [RoomManager.Copy.cs](Server/scripts/RoomManager.Copy.cs)에 있습니다. 여기 있는 효과는 교체하면 풀립니다(배턴터치로 넘기는 것 제외, "능력치 랭크·급소·우리 편 효과"의 배턴터치 참고).
+[Battle.Effect.cs](Server/scripts/Battle/Battle.Effect.cs)와 [Battle.Copy.cs](Server/scripts/Battle/Battle.Copy.cs)에 있습니다. 여기 있는 효과는 교체하면 풀립니다(배턴터치로 넘기는 것 제외, "능력치 랭크·급소·우리 편 효과"의 배턴터치 참고).
 
 - **기술 제한:** 쓸 수 없는 기술을 고르면 서버가 `ERROR 도발 때문에 칼춤을 쓸 수 없습니다.`를 보내고 다시 고르게 합니다. 고른 뒤에 걸리면(상대가 먼저 도발함) 그 턴에 "도발 때문에 칼춤을 쓸 수 없다!"로 기술이 나가지 않습니다.
 
@@ -652,7 +699,7 @@ DB의 `MoveMeta`·`MoveStatChange`를 읽어 `RoomManager.UseDamagingMove`([Room
 
 ### 선택 제한시간
 
-[RoomManager.Timer.cs](Server/scripts/RoomManager.Timer.cs)에 있습니다.
+[RoomManager.Timer.cs](Server/scripts/Single/RoomManager.Timer.cs)에 있습니다.
 
 | 선택 | 제한시간 | 넘기면 |
 | --- | --- | --- |
@@ -669,7 +716,7 @@ DB의 `MoveMeta`·`MoveStatChange`를 읽어 `RoomManager.UseDamagingMove`([Room
 
 ### 항복·재도전·나가기
 
-[RoomManager.cs](Server/scripts/RoomManager.cs)의 `Surrender`, `RequestRematch`, `LeaveRoom`에 있습니다.
+[RoomManager.Single.cs](Server/scripts/Single/RoomManager.Single.cs)의 `Surrender`·`RequestRematch`와 [RoomManager.cs](Server/scripts/Lobby/RoomManager.cs)의 `LeaveRoom`에 있습니다.
 
 - **항복과 나가기는 같은 결과입니다.** 전투 중에 항복(`SURRENDER`)하면 상대가 이기고, 양쪽 모두 결과 화면으로 갑니다. 항복한 쪽도 결과 화면에서 재도전을 신청할 수 있습니다.
 - 전투가 시작된 뒤 상대가 나가거나(`LEAVE`) 연결이 끊기면 항복으로 처리해 남은 쪽에 `BATTLE_END WIN LEFT`를 보냅니다. 남은 플레이어가 방장이 되고, 다른 플레이어는 이 방에 들어올 수 없습니다. 상대가 없으므로 재도전할 수 없고, 나가기를 고르면 방이 닫힙니다.
@@ -677,6 +724,21 @@ DB의 `MoveMeta`·`MoveStatChange`를 읽어 `RoomManager.UseDamagingMove`([Room
 - 재도전은 양쪽 모두 `REMATCH`를 보내면 시작합니다. 서버는 방의 전투 정보를 초기화하고(`GameRoom.ResetBattle`) 포켓몬 선택부터 다시 받습니다.
 - 포켓몬 선택 시간 초과로 끝난 결과 화면에서도 재도전·나가기를 똑같이 할 수 있습니다.
 - 포켓몬 선택 중에 나가는 경우는 이전과 같습니다. 호스트가 나가면 방이 닫히고(`ROOM_CLOSED`), 참여자가 나가면 호스트가 방으로 돌아갑니다(`RETURN_TO_ROOM`).
+
+## 테스트 실행
+
+`tests/suites/`의 통합 테스트 묶음은 각각 서버를 자기 포트로 띄워 TCP로 전투를 진행하며 규칙을 확인합니다. 저장소 루트에서 한 줄로 전부 실행합니다.
+
+```
+python tests/run_all.py
+```
+
+- 서버를 `tests/.build/server`에 빌드한 뒤 묶음을 차례로 실행하고, 묶음마다 `이름 PASS n FAIL m` 한 줄을 출력합니다. 끝에 `전체: 통과` 또는 `전체: 실패 k개 묶음`을 출력하며, 하나라도 실패하면 종료 코드 1입니다. 자세한 결과는 `tests/.out/<이름>.txt`에 남습니다.
+- 일부만 실행: `python tests/run_all.py --only attack,field` (묶음 파일 이름에서 `_test`를 뺀 이름)
+- 다시 빌드하지 않고 실행: `python tests/run_all.py --skip-build`
+- 녹화 비교까지: `python tests/run_all.py --replay`. 시드를 고정한 대본 대전 13개(`tests/replay/scenarios.py`)에서 서버가 보낸 메시지가 기준(`tests/replay/baseline/`)과 한 글자도 다르지 않은지 봅니다. 전투 코드를 옮기거나 정리한 뒤 1:1 동작이 그대로인지 확인할 때 씁니다. 동작을 일부러 바꿨다면 `python tests/replay/replay.py record tests/.build/server/Server.exe`로 기준을 다시 녹화합니다.
+- 테스트용 서버 인자: `Server.exe <포트> --seed <정수>`(방마다 무작위 고정), `--action-seconds <초>`(행동 선택 제한시간), `--ai-team <JSON 파일>`(2:2 AI 6마리를 `PokemonSelection` 배열로 고정. 2:2 테스트 `double_battle_test.py`가 씀).
+- 전체 실행에는 몇 분 걸립니다. Python 3와 .NET SDK가 필요합니다.
 
 ## 남은 작업
 
