@@ -54,6 +54,10 @@ sealed class InGameState : ClientState
     private PokemonCatalogEntry? MoveTarget =>
         pickedPokemon.Count == TeamSize && team.Count < TeamSize ? pickedPokemon[team.Count] : null;
     private bool submitted;
+    // 팀 미리보기(TEAM_PREVIEW)를 받은 뒤 선봉을 고르는 중. chosenLead: 고른 팀 번호(1~3)
+    private TeamPreview? preview;
+    private int? chosenLead;
+    private const int LeadTimeLimitSeconds = 30;   // 서버 RoomManager.LeadTimeLimitSeconds와 같다.
 
     private BattleView? battle;
     private bool withdrawingPlayer;
@@ -140,10 +144,11 @@ sealed class InGameState : ClientState
             PokemonList: pokemonList, MoveList: moveList,
             Target: target, Moves: selectedMoves.ToArray(), Submitted: submitted, Battle: DisplayBattle(),
             Notice: ColoredNotification, Log: battleLog.ToArray(), Prompt: GetPrompt(),
-            Command: command, OpponentFainted: OpponentFainted, Result: result, Summary: summary, Seconds: shownSeconds);
+            Command: command, OpponentFainted: OpponentFainted, Preview: PreviewScreen(),
+            Result: result, Summary: summary, Seconds: shownSeconds);
         ConsoleRenderThreads.Information(() => InGameRenderer.Draw(
             view.Catalog, view.PokemonList, view.MoveList, view.Names, view.Target, view.Moves, view.Submitted, view.Battle, view.Notice,
-            view.Log, view.Prompt, view.Command, view.OpponentFainted, view.Result, view.Summary, view.Seconds));
+            view.Log, view.Prompt, view.Command, view.OpponentFainted, view.Preview, view.Result, view.Summary, view.Seconds));
         if (battle != null && result == null && !showingHistory)
             QueueBattleFrame(battle, Environment.TickCount64);
     }
@@ -265,7 +270,8 @@ sealed class InGameState : ClientState
                 ?? throw new InvalidDataException("전투 화면 정보를 해석할 수 없습니다.");
             if (battle == null)
             {
-                Notification = "양쪽 플레이어의 포켓몬 선택이 완료되었습니다.";
+                Notification = "양쪽 플레이어가 선봉을 정했습니다. 전투 시작!";
+                preview = null;
                 battleStartedAt = receivedAt;
                 deadline = null;    // 포켓몬 선택 제한시간 끝. 행동 선택 제한시간은 CHOOSE_ACTION부터 센다.
                 animations.StartSummon();
@@ -400,6 +406,19 @@ sealed class InGameState : ClientState
                     : "상대방이 나갔습니다.";
                 return this;
         }
+        if (message.StartsWith("TEAM_PREVIEW "))
+        {
+            preview = JsonSerializer.Deserialize<TeamPreview>(message[13..]);
+            chosenLead = null;
+            StartTimer(preview?.Seconds ?? LeadTimeLimitSeconds, receivedAt);
+            SetServerMessage("상대 팀이 공개되었습니다. 선봉을 고르세요.", NoticeTone.Success);
+            return this;
+        }
+        if (message == "LEAD_ACCEPTED")
+        {
+            SetServerMessage("선봉을 정했습니다. 상대방의 선택을 기다립니다.", NoticeTone.Success);
+            return this;
+        }
         if (message == "SELECTION_ACCEPTED")
         {
             SetServerMessage("선택 완료! 상대방 선택을 기다립니다.", NoticeTone.Success);
@@ -510,6 +529,8 @@ sealed class InGameState : ClientState
             await HandleBattleInput(input, writer);
         else if (catalog == null)
             Notification = "서버에서 포켓몬 목록을 받는 중입니다.";
+        else if (submitted && preview != null)
+            await HandleLeadInput(input, writer);
         else if (submitted)
             Notification = $"상대방의 선택을 기다리는 중입니다. 나가려면 {LeaveCommand}를 입력하세요.";
         else if (input == UndoCommand)
@@ -620,6 +641,43 @@ sealed class InGameState : ClientState
     {
         moveSearch = null;
         movePage = 0;
+    }
+
+    // 팀 미리보기에서 선봉 고르기. 한 번 고르면 바꿀 수 없다.
+    private async Task HandleLeadInput(string input, StreamWriter writer)
+    {
+        if (chosenLead != null)
+            Notification = "선봉을 이미 골랐습니다. 상대방의 선택을 기다립니다.";
+        else if (!int.TryParse(input, out int lead) || lead is < 1 or > TeamSize)
+            Notification = $"선봉으로 내보낼 포켓몬 번호(1~{TeamSize})를 입력하세요.";
+        else
+        {
+            chosenLead = lead;
+            await writer.WriteLineAsync($"LEAD {lead}");
+        }
+    }
+
+    // 팀 미리보기 화면에 보일 것. 상성 참고표는 특성·도구 없이 타입만 본다.
+    //   Give[i][j]: 내 i번 포켓몬이 가진 공격 기술 중 상대 j번에게 가장 좋은 배율(공격 기술이 없으면 null)
+    //   Take[i][j]: 상대 j번의 타입으로 된 기술을 내 i번이 받을 때 가장 큰 배율
+    private InGameRenderer.PreviewView? PreviewScreen()
+    {
+        if (preview == null || catalog == null || battle != null || result != null) return null;
+        PokemonCatalogEntry Entry(int id) => catalog.Pokemon.First(entry => entry.PokemonId == id);
+        PokemonCatalogEntry[] mine = preview.Mine.Select(Entry).ToArray(), opponent = preview.Opponent.Select(Entry).ToArray();
+        MoveView[][] mineMoves = mine.Select(entry => team.FirstOrDefault(member => member.PokemonId == entry.PokemonId)?.MoveIds
+            .Select(id => MovesById[id]).ToArray() ?? []).ToArray();
+        typeChart ??= (catalog.TypeChart ?? []).ToDictionary(m => (m.Attack, m.Defense), m => m.Multiplier);
+        double Multiplier(int attack, IEnumerable<TypeView> defense) =>
+            defense.Aggregate(1.0, (product, type) => product * typeChart.GetValueOrDefault((attack, type.TypeId), 1.0));
+        double?[][] give = mineMoves.Select(moves => opponent.Select(target =>
+        {
+            var damaging = moves.Where(move => move.Category is "물리" or "특수").ToArray();
+            return damaging.Length == 0 ? (double?)null : damaging.Max(move => Multiplier(move.Type.TypeId, target.Types));
+        }).ToArray()).ToArray();
+        double[][] take = mine.Select(me => opponent.Select(target =>
+            target.Types.Max(type => Multiplier(type.TypeId, me.Types))).ToArray()).ToArray();
+        return new(mine, mineMoves.Select(moves => moves.Select(move => move.Name).ToArray()).ToArray(), opponent, give, take, chosenLead);
     }
 
     // 팀 선택 화면의 명령. 포켓몬·기술 번호와 겹치지 않게 글자로 입력한다.

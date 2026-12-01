@@ -50,7 +50,7 @@ static class InGameRenderer
         PokemonListView? pokemonList, MoveListView? moveList, IReadOnlyList<string> teamNames,
         PokemonCatalogEntry? selectedPokemon, IReadOnlyList<int> selectedMoves, bool submitted,
         BattleView? battle, string? notification, IReadOnlyList<string> battleLog, string prompt,
-        BattlePanelRenderer.Command? command, int opponentFainted,
+        BattlePanelRenderer.Command? command, int opponentFainted, PreviewView? preview,
         string? result, ResultSummary? summary, int? timerSeconds)
     {
         timerColumn = null;
@@ -71,6 +71,8 @@ static class InGameRenderer
         TextRenderer.WriteLine("[게임 중] 포켓몬과 기술 선택");
         if (catalog == null)
             TextRenderer.WriteLine("서버에서 포켓몬 목록을 받는 중입니다.");
+        else if (preview != null)
+            DrawTeamPreview(preview);
         else if (submitted)
         {
             TextRenderer.WriteLine("선택한 팀: " + string.Join(" / ", teamNames));
@@ -119,6 +121,64 @@ static class InGameRenderer
             timerColumn = 0;
         }
     }
+
+    // ---------- 팀 미리보기 ----------
+    public sealed record PreviewView(PokemonCatalogEntry[] Mine, string[][] MineMoves, PokemonCatalogEntry[] Opponent,
+        double?[][] Give, double[][] Take, int? ChosenLead);
+
+    private static string Marked(PokemonCatalogEntry entry) =>
+        string.Concat(entry.Types.Select(type => TypeColorRenderer.Colorize("■", type.ColorRgb) + " ")) + DisplayName(entry);
+
+    private static void DrawTeamPreview(PreviewView view)
+    {
+        const int column = 52, cell = 18;
+        TextRenderer.WriteLine("[팀 미리보기] 상대 팀을 확인하고 선봉(먼저 내보낼 포켓몬)을 고르세요.");
+        TextRenderer.WriteLine();
+        TextRenderer.WriteLine("  " + TextRenderer.FitToWidth("내 팀", column) + "상대 팀 (기술은 공개되지 않음)");
+        for (int i = 0; i < Math.Max(view.Mine.Length, view.Opponent.Length); i++)
+        {
+            string mine = i < view.Mine.Length ? $"{i + 1}. {Marked(view.Mine[i])}" + (view.ChosenLead == i + 1
+                ? "  " + TypeColorRenderer.Colorize("← 선봉", SelectedPokemonColor) : "") : "";
+            string opponent = i < view.Opponent.Length ? Marked(view.Opponent[i]) : "";
+            TextRenderer.WriteLine("  " + TextRenderer.FitToWidth(mine, column) + opponent);
+            if (i < view.MineMoves.Length)
+                TextRenderer.WriteLine("       " + TextRenderer.FitToWidth(string.Join(" / ", view.MineMoves[i]), column - 5));
+        }
+        TextRenderer.WriteLine();
+        TextRenderer.WriteLine("  상성 참고 (타입만 봄)   왼쪽: 내 공격 기술로 줄 때 가장 좋은 배율 · 오른쪽: 상대 타입 기술을 받을 때 가장 큰 배율");
+        TextRenderer.WriteLine("  " + TextRenderer.FitToWidth("", cell) +
+            string.Concat(view.Opponent.Select(entry => TextRenderer.FitToWidth(entry.Name, cell))));
+        for (int i = 0; i < view.Mine.Length; i++)
+        {
+            string row = "  " + TextRenderer.FitToWidth($"{i + 1} {view.Mine[i].Name}", cell);
+            for (int j = 0; j < view.Opponent.Length; j++)
+                row += TextRenderer.FitToWidth(GiveLabel(view.Give[i][j]) + " / " + TakeLabel(view.Take[i][j]), cell);
+            TextRenderer.WriteLine(row);
+        }
+        TextRenderer.WriteLine();
+        TextRenderer.WriteLine(view.ChosenLead is int lead
+            ? $"선봉: {DisplayName(view.Mine[lead - 1])}. 상대방이 고르면 전투가 시작됩니다."
+            : $"선봉으로 내보낼 포켓몬 번호(1~{view.Mine.Length})를 입력하세요. 시간이 지나면 1번이 나갑니다.");
+        TextRenderer.WriteLine($"{InGameState.LeaveCommand}: 방에서 나가기");
+    }
+
+    // 줄 때: 좋으면 초록, 나쁘면 주황, 효과 없음은 회색. 받을 때: 아프면 빨강, 덜 아프면 초록
+    private static string GiveLabel(double? value) => value switch
+    {
+        null => "-",
+        0 => TypeColorRenderer.Colorize("×0", "#8A939B"),
+        > 1 => TypeColorRenderer.Colorize($"×{value:0.##}", "#4CD964"),
+        < 1 => TypeColorRenderer.Colorize($"×{value:0.##}", "#FF9F43"),
+        _ => "×1"
+    };
+
+    private static string TakeLabel(double value) => value switch
+    {
+        0 => TypeColorRenderer.Colorize("×0", "#8A939B"),
+        > 1 => TypeColorRenderer.Colorize($"×{value:0.##}", "#FF5A5A"),
+        < 1 => TypeColorRenderer.Colorize($"×{value:0.##}", "#4CD964"),
+        _ => "×1"
+    };
 
     private static void DrawPokemonCatalog(PokemonListView list)
     {

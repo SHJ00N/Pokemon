@@ -4,6 +4,7 @@ partial class RoomManager
 {
     public const int TeamTimeLimitSeconds = 300;    // 포켓몬·기술 선택 5분. 넘기면 바로 패배
     public const int ActionTimeLimitSeconds = 60;   // 턴마다 행동 선택(기절 후 교체 포함)
+    public const int LeadTimeLimitSeconds = 30;     // 팀 미리보기에서 선봉 선택. 넘기면 1번 포켓몬이 나간다.
 
     // 클라이언트는 안내를 받은 뒤부터 세므로, 전송 지연과 확인 주기만큼 서버가 조금 더 기다린다.
     private const int GraceMilliseconds = 1000;
@@ -40,6 +41,8 @@ partial class RoomManager
                 continue;
             if (room.TeamDeadline <= now)
                 TeamTimeout(room);
+            else if (room.LeadDeadline <= now)
+                LeadTimeout(room);
             else if (room.ActionDeadline <= now)
                 ActionTimeout(room);
         }
@@ -54,6 +57,19 @@ partial class RoomManager
         room.Host.QueueMessage(TimeoutResult(hostLate, guestLate));
         room.Guest?.QueueMessage(TimeoutResult(guestLate, hostLate));
         Console.WriteLine($"방 {room.Id} 포켓몬 선택 시간 초과");
+    }
+
+    // 선봉을 고르지 않은 쪽은 1번 포켓몬을 내보낸다.
+    private void LeadTimeout(GameRoom room)
+    {
+        bool hostLate = room.HostLead == null, guestLate = room.GuestLead == null;
+        room.HostLead ??= 0;
+        room.GuestLead ??= 0;
+        StartBattle(room);
+        if (hostLate)
+            Log(room, room.HostSide!, "시간 초과로 1번 포켓몬을 선봉으로 내보냈다!", "상대가 시간 초과로 1번 포켓몬을 선봉으로 내보냈다!");
+        if (guestLate)
+            Log(room, room.GuestSide!, "시간 초과로 1번 포켓몬을 선봉으로 내보냈다!", "상대가 시간 초과로 1번 포켓몬을 선봉으로 내보냈다!");
     }
 
     // 시간이 지나면 사용할 수 있는 기술을 무작위로 고른다. 교체를 기다리는 중이면 남은 첫 포켓몬을 내보낸다.

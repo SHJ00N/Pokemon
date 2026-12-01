@@ -8,6 +8,9 @@ class GameRoom
     public ClientSession? Guest { get; set; }
     public PokemonSelection[]? HostTeam { get; set; }
     public PokemonSelection[]? GuestTeam { get; set; }
+    // 팀 미리보기에서 고른 선봉(팀 번호 0부터). 양쪽 모두 고르면 그 포켓몬을 내보내며 전투를 시작한다.
+    public int? HostLead { get; set; }
+    public int? GuestLead { get; set; }
 
     // 양쪽 팀 선택이 끝나면 생성되는 전투 정보
     public BattleSide? HostSide { get; set; }
@@ -35,6 +38,7 @@ class GameRoom
 
     // 선택 마감 시각 (Environment.TickCount64 기준 ms). null이면 기다리는 선택이 없다. (RoomManager.Timer.cs)
     public long? TeamDeadline { get; set; }     // 포켓몬·기술 선택 마감
+    public long? LeadDeadline { get; set; }     // 팀 미리보기에서 선봉 선택 마감
     public long? ActionDeadline { get; set; }   // 이번 턴 행동 선택(기절 후 교체 포함) 마감
 
     // 결과 화면에서 재도전을 신청했는지. 양쪽 모두 신청하면 포켓몬 선택부터 다시 시작한다.
@@ -50,6 +54,7 @@ class GameRoom
     public void ResetBattle()
     {
         HostTeam = GuestTeam = null;
+        HostLead = GuestLead = null;
         HostSide = GuestSide = null;
         BattleOver = false;
         TrickRoomTurns = 0;
@@ -59,7 +64,7 @@ class GameRoom
         TurnQueue.Clear();
         TurnNumber = LastMoveIdThisTurn = EchoedVoiceTurn = EchoedVoiceCount = 0;
         LastExecutedMove = null;
-        TeamDeadline = ActionDeadline = null;
+        TeamDeadline = LeadDeadline = ActionDeadline = null;
         HostRematch = GuestRematch = false;
     }
 }

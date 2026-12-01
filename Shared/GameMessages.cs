@@ -20,6 +20,9 @@ public sealed record PokemonCatalogEntry(int PokemonId, int SpeciesId, string Na
 // TypeChart: 공격 타입 → 방어 타입 상성 배율 중 1배가 아닌 것. 클라이언트가 기술 창에 상대에게 쓸 때의 효과를 보이는 데 쓴다.
 public sealed record TypeMatchup(int Attack, int Defense, double Multiplier);
 public sealed record PokemonCatalogResponse(PokemonCatalogEntry[] Pokemon, MoveView[] Moves, TypeMatchup[]? TypeChart = null);
+// 팀 미리보기(TEAM_PREVIEW): 양쪽 팀이 다 정해지면 서로의 팀(폼 번호)을 보여 주고 선봉을 고르게 한다(LEAD 1~3).
+// 상대 팀은 포켓몬만 공개하고 기술은 공개하지 않는다. Seconds: 선봉 선택 제한시간
+public sealed record TeamPreview(int[] Mine, int[] Opponent, int Seconds);
 public sealed record PokemonSelection(int PokemonId, int[] MoveIds)
 {
     public const int MaxMoves = 4;

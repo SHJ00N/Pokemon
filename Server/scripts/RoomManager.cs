@@ -225,13 +225,53 @@ partial class RoomManager
 
             if (room.HostTeam is { } hostTeam && room.GuestTeam is { } guestTeam)
             {
+                // 바로 전투를 시작하지 않고 서로의 팀을 보여 준 뒤 선봉을 고르게 한다.
                 room.TeamDeadline = null;
-                room.HostSide = CreateSide(room.Host, hostTeam);
-                room.GuestSide = CreateSide(room.Guest, guestTeam);
-                SendBattleState(room);
-                StartTurn(room);
+                room.LeadDeadline = Deadline(LeadTimeLimitSeconds);
+                room.Host.QueueMessage("TEAM_PREVIEW " + JsonSerializer.Serialize(new TeamPreview(
+                    hostTeam.Select(p => p.PokemonId).ToArray(), guestTeam.Select(p => p.PokemonId).ToArray(), LeadTimeLimitSeconds)));
+                room.Guest.QueueMessage("TEAM_PREVIEW " + JsonSerializer.Serialize(new TeamPreview(
+                    guestTeam.Select(p => p.PokemonId).ToArray(), hostTeam.Select(p => p.PokemonId).ToArray(), LeadTimeLimitSeconds)));
             }
         }
+    }
+
+    // 팀 미리보기에서 선봉을 고른다. slot: 팀 번호 1~3. 양쪽 모두 고르면 전투를 시작한다.
+    public void ChooseLead(ClientSession session, int slot)
+    {
+        lock (roomsLock)
+        {
+            if (session.State is not InGameState || session.RoomId is not int roomId ||
+                !rooms.TryGetValue(roomId, out GameRoom? room) || room.Guest == null || room.BattleOver ||
+                room.HostTeam == null || room.GuestTeam == null || room.HostSide != null)
+            {
+                session.QueueMessage("ERROR 지금은 선봉을 고를 수 없습니다.");
+                return;
+            }
+            bool isHost = room.Host.Id == session.Id;
+            if ((isHost ? room.HostLead : room.GuestLead) != null)
+            {
+                session.QueueMessage("ERROR 이미 선봉을 골랐습니다.");
+                return;
+            }
+            if (isHost) room.HostLead = slot - 1;
+            else room.GuestLead = slot - 1;
+            session.QueueMessage("LEAD_ACCEPTED");
+            if (room.HostLead != null && room.GuestLead != null)
+                StartBattle(room);
+        }
+    }
+
+    // roomsLock 안에서 호출한다. 고른 선봉을 내보내며 전투를 시작한다.
+    private void StartBattle(GameRoom room)
+    {
+        room.LeadDeadline = null;
+        room.HostSide = CreateSide(room.Host, room.HostTeam!);
+        room.GuestSide = CreateSide(room.Guest!, room.GuestTeam!);
+        room.HostSide.Active = room.HostLead ?? 0;
+        room.GuestSide.Active = room.GuestLead ?? 0;
+        SendBattleState(room);
+        StartTurn(room);
     }
 
     // slot: 출전 중인 포켓몬이 현재 사용할 수 있는 기술 목록에서 몇 번째인지
