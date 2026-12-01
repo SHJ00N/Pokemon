@@ -41,8 +41,14 @@ static class InGameRenderer
     // 포켓몬 목록 한 쪽에 들어가는 수. 제목·필터·안내·입력 줄(12줄)을 빼고 남는 줄을 쓴다.
     public static int PokemonPageSize() => Math.Max(5, Console.WindowHeight - 12);
 
+    // 기술 선택 화면의 기술 목록 한 쪽. Total은 검색에 맞는 기술 수, LearnableCount는 배울 수 있는 기술 전체 수다.
+    public sealed record MoveListView(MoveView[] Entries, int Total, int Page, int PageCount, string? Search, int LearnableCount);
+
+    // 기술 목록 한 쪽에 들어가는 수. 제목·표 머리·선택 내용·안내·입력 줄(13줄)을 빼고 남는 줄을 쓴다.
+    public static int MovePageSize() => Math.Max(5, Console.WindowHeight - 13);
+
     public static void Draw(PokemonCatalogResponse? catalog,
-        PokemonListView? pokemonList, IReadOnlyList<string> teamNames,
+        PokemonListView? pokemonList, MoveListView? moveList, IReadOnlyList<string> teamNames,
         PokemonCatalogEntry? selectedPokemon, IReadOnlyList<int> selectedMoves, bool submitted,
         BattleView? battle, string? notification, IReadOnlyList<string> battleLog, string prompt,
         IReadOnlyList<int>? switchList, bool showBack, bool choosingMegaForm, MegaFormView? selectedMegaForm,
@@ -88,21 +94,23 @@ static class InGameRenderer
         }
         else
         {
+            if (moveList == null) return;   // 기술을 고르는 중에는 항상 목록이 함께 온다.
             var movesById = catalog.Moves.ToDictionary(move => move.MoveId);
-            DrawMoveCatalog(selectedPokemon, selectedPokemon.LearnableMoveIds.Select(id => movesById[id]).ToArray());
+            DrawMoveCatalog(selectedPokemon, moveList, selectedMoves);
             TextRenderer.WriteLine("선택한 팀: " + string.Join(" / ", teamNames));
             TextRenderer.WriteLine("선택한 기술: " + string.Join(" / ", selectedMoves.Select(id => movesById[id].Name)));
             int requiredMoves = PokemonSelection.RequiredMoveCount(selectedPokemon.LearnableMoveIds.Length);
             bool chooseAll = requiredMoves < PokemonSelection.MaxMoves;
             TextRenderer.WriteLine(chooseAll ? "0. 배울 수 있는 기술 모두 선택 후 확정"
                 : $"0. 기술 {requiredMoves}개 무작위 선택 후 확정 (현재 선택한 기술을 대체)");
+            TextRenderer.WriteLine($"쪽 넘기기: {InGameState.NextPageCommand} / {InGameState.PreviousPageCommand}    검색: 기술 이름 일부나 타입 (끄기: 검색 0)");
             TextRenderer.WriteLine(SelectionCommands);
             // 팀에 같은 종이 없으므로 이름으로 몇 번째인지 찾는다.
             int order = teamNames.ToList().IndexOf(DisplayName(selectedPokemon)) + 1;
             TextRenderer.Write($"{order}번째 포켓몬 ");
             TypeColorRenderer.WriteColored(DisplayName(selectedPokemon), SelectedPokemonColor);
             string instruction = chooseAll ? $"배울 수 있는 기술 {requiredMoves}개 모두" : $"서로 다른 기술 {requiredMoves}개";
-            TextRenderer.WriteLine($"의 {selectedMoves.Count + 1}번 기술 번호를 입력하세요 ({instruction}).");
+            TextRenderer.WriteLine($"의 {selectedMoves.Count + 1}번 기술 번호나 이름을 입력하세요 ({instruction}).");
         }
         if (notification != null) TextRenderer.WriteLine("\n" + notification);
         // 마지막 줄이 입력 줄이다. 남은 시간 뒤에서 입력한다.
@@ -139,21 +147,28 @@ static class InGameRenderer
     // 기술 선택 화면에서 지금 기술을 고르는 포켓몬 이름 색
     private const string SelectedPokemonColor = "#FFD43B";
 
-    private static void DrawMoveCatalog(PokemonCatalogEntry pokemon, IReadOnlyList<MoveView> moves)
+    private static void DrawMoveCatalog(PokemonCatalogEntry pokemon, MoveListView list, IReadOnlyList<int> selectedMoves)
     {
         const string nameHeader = "기술 이름";
-        int nameWidth = moves.Select(move => TextRenderer.DisplayWidth(move.Name))
+        int nameWidth = list.Entries.Select(move => TextRenderer.DisplayWidth(move.Name))
             .Prepend(TextRenderer.DisplayWidth(nameHeader)).Max();
         TypeColorRenderer.WriteColored(DisplayName(pokemon), SelectedPokemonColor);
         // 조사는 마지막 한글(폼 이름이 있으면 폼 이름)에 맞춘다.
-        TextRenderer.WriteLine($"{TextRenderer.Josa(pokemon.FormName ?? pokemon.Name, "이", "가")} 배울 수 있는 기술 목록");
+        string scope = list.Search == null ? $"모두 {list.Total}개" : $"'{list.Search}' {list.Total}개 / 모두 {list.LearnableCount}개";
+        TextRenderer.WriteLine($"{TextRenderer.Josa(pokemon.FormName ?? pokemon.Name, "이", "가")} 배울 수 있는 기술 목록" +
+            $"  {list.Page + 1}/{list.PageCount}쪽 ({scope})");
         TextRenderer.WriteLine($"번호 타입    {TextRenderer.FitToWidth(nameHeader, nameWidth)} 위력 명중률   PP");
-        foreach (MoveView move in moves)
+        foreach (MoveView move in list.Entries)
         {
+            // 이미 고른 기술은 이름을 노랗게 칠하고 끝에 표시한다.
+            bool chosen = selectedMoves.Contains(move.MoveId);
+            string name = TextRenderer.FitToWidth(move.Name, nameWidth);
             TextRenderer.Write($"{move.MoveId,3}. ");
             TypeColorRenderer.WriteMarker(move.Type.ColorRgb);
             TextRenderer.Write(TextRenderer.FitToWidth(move.Type.Name, 6));
-            TextRenderer.WriteLine($" {TextRenderer.FitToWidth(move.Name, nameWidth)} {move.Power?.ToString() ?? "-",4} {move.Accuracy?.ToString() ?? "-",6} {move.MaxPp?.ToString() ?? "-",4}");
+            TextRenderer.WriteLine($" {(chosen ? TypeColorRenderer.Colorize(name, SelectedPokemonColor) : name)} " +
+                $"{move.Power?.ToString() ?? "-",4} {move.Accuracy?.ToString() ?? "-",6} {move.MaxPp?.ToString() ?? "-",4}" +
+                (chosen ? "  ← 선택함" : ""));
         }
     }
 

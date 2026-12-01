@@ -39,6 +39,10 @@ sealed class InGameState : ClientState
     private bool megaOnlyFilter;
     private string? searchFilter;   // 이름에 이 글자가 들어간 포켓몬만 보인다. 예: "피카"
     private int pokemonPage;        // 포켓몬 목록에서 보고 있는 쪽(0부터)
+    private string? moveSearch;     // 이름에 이 글자가 들어가거나 타입 이름이 같은 기술만 보인다. 예: "펀치", "불꽃"
+    private int movePage;           // 기술 목록에서 보고 있는 쪽(0부터)
+    private Dictionary<int, MoveView>? movesById;
+    private Dictionary<int, MoveView> MovesById => movesById ??= catalog!.Moves.ToDictionary(move => move.MoveId);
     private PokemonNumbers? numbers;
     private PokemonNumbers Numbers => numbers ??= new PokemonNumbers(catalog!.Pokemon);
     // 포켓몬 3마리를 먼저 모두 고른 뒤, 고른 순서대로 각 포켓몬의 기술을 최대 4개 고른다.
@@ -99,8 +103,19 @@ sealed class InGameState : ClientState
             pokemonList = new(choices.Skip(pokemonPage * size).Take(size).ToArray(), choices.Length,
                 pokemonPage, pageCount, generationFilter, typeFilter?.Name, megaOnlyFilter, searchFilter, Numbers);
         }
+        InGameRenderer.MoveListView? moveList = null;
+        if (catalog != null && battle == null && result == null && !submitted && target != null)
+        {
+            // 포켓몬 목록과 같이 창 높이에 맞춰 한 쪽만 보낸다.
+            MoveView[] choices = MoveChoices(target);
+            int size = InGameRenderer.MovePageSize();
+            int pageCount = Math.Max(1, (choices.Length + size - 1) / size);
+            movePage = Math.Clamp(movePage, 0, pageCount - 1);
+            moveList = new(choices.Skip(movePage * size).Take(size).ToArray(), choices.Length,
+                movePage, pageCount, moveSearch, target.LearnableMoveIds.Distinct().Count());
+        }
         var view = (Catalog: catalog, Names: pickedPokemon.Select(InGameRenderer.DisplayName).ToArray(),
-            PokemonList: pokemonList,
+            PokemonList: pokemonList, MoveList: moveList,
             Target: target, Moves: selectedMoves.ToArray(), Submitted: submitted, Battle: battle,
             Notice: ColoredNotification, Log: battleLog.ToArray(), Prompt: GetPrompt(),
             Switches: menu is BattleMenu.Switch or BattleMenu.ForcedSwitch or BattleMenu.MoveSwitch ? GetSwitchCandidates() : null,
@@ -108,7 +123,7 @@ sealed class InGameState : ClientState
             ChoosingMegaForm: menu == BattleMenu.MegaEvolution, SelectedMegaForm: selectedMegaForm,
             Result: result, Seconds: shownSeconds);
         ConsoleRenderThreads.Information(() => InGameRenderer.Draw(
-            view.Catalog, view.PokemonList, view.Names, view.Target, view.Moves, view.Submitted, view.Battle, view.Notice,
+            view.Catalog, view.PokemonList, view.MoveList, view.Names, view.Target, view.Moves, view.Submitted, view.Battle, view.Notice,
             view.Log, view.Prompt, view.Switches, view.Back, view.ChoosingMegaForm, view.SelectedMegaForm, view.Result, view.Seconds));
         if (view.Battle != null && view.Result == null)
             QueueBattleFrame(view.Battle, Environment.TickCount64);
@@ -405,9 +420,56 @@ sealed class InGameState : ClientState
             UndoSelection();
         else if (MoveTarget is not PokemonCatalogEntry target)
             HandlePokemonSelection(input, catalog.Pokemon);
-        else if (!int.TryParse(input, out int id))
-            Notification = "목록에 표시된 번호를 입력하세요.";
-        else if (id == 0)
+        else
+            await HandleMoveSelection(input, target, writer);
+        return true;
+    }
+
+    // 지금 포켓몬이 배울 수 있는 기술 중 검색에 맞는 것. 목록 순서는 기술 번호 순서다.
+    private MoveView[] MoveChoices(PokemonCatalogEntry target) => target.LearnableMoveIds.Distinct()
+        .Select(id => MovesById[id]).Where(MatchesMoveSearch).ToArray();
+
+    private bool MatchesMoveSearch(MoveView move) => moveSearch == null ||
+        move.Name.Contains(moveSearch, StringComparison.OrdinalIgnoreCase) || move.Type.Name == moveSearch;
+
+    // 기술 고르기: 쪽 넘기기, 검색, 번호 또는 정확한 이름. 이름 일부만 입력하면 그 글자로 목록을 좁힌다.
+    private async Task HandleMoveSelection(string input, PokemonCatalogEntry target, StreamWriter writer)
+    {
+        input = input.Trim();
+        if (input is NextPageCommand or PreviousPageCommand)
+        {
+            TurnMovePage(input == NextPageCommand ? 1 : -1, target);
+            return;
+        }
+        string[] parts = input.Split((char[]?)null, 2, StringSplitOptions.RemoveEmptyEntries);
+        if (parts.FirstOrDefault() == "검색")
+        {
+            string value = parts.Length > 1 ? parts[1].Trim() : "";
+            if (value == "")
+                Notification = "찾을 기술 이름이나 타입을 함께 입력하세요. 예: 검색 펀치 (끄기: 검색 0)";
+            else if (value is "0" or "전체")
+            {
+                moveSearch = null;
+                movePage = 0;
+            }
+            else
+                SearchMoves(value, target);
+            return;
+        }
+
+        if (!int.TryParse(input, out int id))
+        {
+            MoveView? named = target.LearnableMoveIds.Distinct().Select(moveId => MovesById[moveId])
+                .FirstOrDefault(move => string.Equals(move.Name, input, StringComparison.OrdinalIgnoreCase));
+            if (named == null)
+            {
+                SearchMoves(input, target);
+                return;
+            }
+            id = named.MoveId;
+        }
+
+        if (id == 0)
         {
             int[] moveIds = target.LearnableMoveIds.Distinct().ToArray();
             bool chooseAll = moveIds.Length < PokemonSelection.MaxMoves;
@@ -415,9 +477,8 @@ sealed class InGameState : ClientState
                 Random.Shared.Shuffle(moveIds);
             selectedMoves.Clear();
             selectedMoves.AddRange(moveIds.Take(PokemonSelection.RequiredMoveCount(moveIds.Length)));
-            var movesById = catalog.Moves.ToDictionary(move => move.MoveId);
             Notification = $"{InGameRenderer.DisplayName(target)}의 {(chooseAll ? "선택한 기술" : "무작위 기술")}: " +
-                string.Join(" / ", selectedMoves.Select(moveId => movesById[moveId].Name));
+                string.Join(" / ", selectedMoves.Select(moveId => MovesById[moveId].Name));
             await CompleteMoveSelectionAsync(target, writer);
         }
         else if (!target.LearnableMoveIds.Contains(id))
@@ -426,11 +487,43 @@ sealed class InGameState : ClientState
             Notification = "이미 선택한 기술입니다. 다른 기술을 선택하세요.";
         else
         {
+            // 같은 검색 결과에서 여러 개를 고를 수 있게 검색은 그대로 둔다.
             selectedMoves.Add(id);
             if (selectedMoves.Count == PokemonSelection.RequiredMoveCount(target.LearnableMoveIds.Length))
                 await CompleteMoveSelectionAsync(target, writer);
         }
-        return true;
+    }
+
+    private void SearchMoves(string text, PokemonCatalogEntry target)
+    {
+        string? previous = moveSearch;
+        moveSearch = text;
+        int count = MoveChoices(target).Length;
+        if (count == 0)
+        {
+            moveSearch = previous;
+            Notification = $"이름에 '{text}'{TextRenderer.Josa(text, "이", "가")} 들어가거나 타입이 '{text}'인 기술이 없습니다.";
+            return;
+        }
+        movePage = 0;
+        Notification = $"'{text}' 검색 결과 {count}개. 번호나 이름을 입력하세요. (검색 해제: 검색 0)";
+    }
+
+    private void TurnMovePage(int delta, PokemonCatalogEntry target)
+    {
+        int size = InGameRenderer.MovePageSize();
+        int pageCount = Math.Max(1, (MoveChoices(target).Length + size - 1) / size);
+        int next = Math.Clamp(movePage + delta, 0, pageCount - 1);
+        if (next == movePage)
+            Notification = delta > 0 ? "마지막 쪽입니다." : "첫 쪽입니다.";
+        movePage = next;
+    }
+
+    // 기술을 고르는 포켓몬이 바뀌면 기술 목록을 첫 쪽, 검색 없음으로 돌린다.
+    private void ResetMoveList()
+    {
+        moveSearch = null;
+        movePage = 0;
     }
 
     // 팀 선택 화면의 명령. 포켓몬·기술 번호와 겹치지 않게 글자로 입력한다.
@@ -450,12 +543,14 @@ sealed class InGameState : ClientState
         {
             // 기술 선택을 마친 포켓몬으로 돌아가면 그 포켓몬의 기술을 처음부터 다시 고른다.
             team.RemoveAt(team.Count - 1);
+            ResetMoveList();
             Notification = $"{InGameRenderer.DisplayName(pickedPokemon[team.Count])}의 기술을 다시 고릅니다.";
         }
         else if (pickedPokemon.Count > 0)
         {
             PokemonCatalogEntry removed = pickedPokemon[^1];
             pickedPokemon.RemoveAt(pickedPokemon.Count - 1);
+            ResetMoveList();
             Notification = $"{InGameRenderer.DisplayName(removed)}{TextRenderer.Josa(removed.FormName ?? removed.Name, "을", "를")} 팀에서 뺐습니다.";
         }
         else
@@ -641,6 +736,7 @@ sealed class InGameState : ClientState
     {
         team.Add(new PokemonSelection(pokemon.PokemonId, selectedMoves.ToArray()));
         selectedMoves.Clear();
+        ResetMoveList();
         if (team.Count == TeamSize)
         {
             await writer.WriteLineAsync("SELECT_TEAM " + JsonSerializer.Serialize(team));
