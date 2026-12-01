@@ -8,12 +8,23 @@ sealed class BattleSpriteBuffer
     private Dictionary<(int X, int Y), (string Ansi, char Character)> previous = new();
     private Dictionary<(int X, int Y), (string Ansi, char Character)> current = new();
 
+    // 그림·연출이 덮지 않을 칸(정보 상자 자리). 정보 상자는 다른 출력 스레드가 그린다.
+    private (int X, int Y, int Width, int Height)[] masks = [];
+
     public void Reset() { previous.Clear(); current.Clear(); }
-    public void BeginFrame() => current.Clear();
+    public void BeginFrame((int X, int Y, int Width, int Height)[]? masked = null)
+    {
+        current.Clear();
+        masks = masked ?? [];
+    }
 
     public void SetPixel(int x, int y, string ansi, char character)
     {
-        if (character != ' ') current[(x, y)] = (ansi, character);
+        if (character == ' ') return;
+        foreach (var mask in masks)
+            if (x >= mask.X && x < mask.X + mask.Width && y >= mask.Y && y < mask.Y + mask.Height)
+                return;
+        current[(x, y)] = (ansi, character);
     }
 
     public void AddImage(string[] lines, int x, int y, bool hidden, int sunkRows = 0)

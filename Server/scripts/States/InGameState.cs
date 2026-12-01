@@ -52,6 +52,16 @@ sealed class InGameState : ClientState
             return true;
         }
 
+        // 팀 미리보기에서 선봉 고르기. 숫자는 팀 번호(1~3)다.
+        if (command.StartsWith("LEAD "))
+        {
+            if (!int.TryParse(command[5..], out int lead) || lead is < 1 or > 3)
+                session.QueueMessage("ERROR 선봉 번호는 1~3입니다.");
+            else
+                rooms.ChooseLead(session, lead);
+            return true;
+        }
+
         if (command.StartsWith("SELECT_TEAM "))
         {
             try

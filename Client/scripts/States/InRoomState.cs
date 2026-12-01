@@ -26,7 +26,8 @@ sealed class InRoomState : ClientState
                 $" - {(player.IsReady ? "준비 완료" : "준비 안 됨")}"));
             if (currentPlayers.Length == 1)
                 playerList += $"{Environment.NewLine}  참여자  (상대방을 기다리는 중)";
-            return $"\n[{roomId}] {currentPlayers[0].Name}의 방\n\n현재 플레이어\n{playerList}\n\n1. 준비 2. 나가기";
+            // 전투가 곧 시작되므로 창이 작으면 여기서 미리 알려 준다.
+            return $"\n[{roomId}] {currentPlayers[0].Name}의 방\n\n현재 플레이어\n{playerList}\n{WindowSizeAdvice()}\n\n1. 준비 2. 나가기";
         }
     }
 
@@ -56,10 +57,10 @@ sealed class InRoomState : ClientState
         switch (message)
         {
             case "GAME_STARTED":
-                SetServerMessage("두 플레이어가 모두 준비했습니다. 게임을 시작합니다.");
+                SetServerMessage("두 플레이어가 모두 준비했습니다. 게임을 시작합니다.", NoticeTone.Success);
                 return ChangeState(new InGameState());
             case "READY":
-                SetServerMessage("준비 완료!");
+                SetServerMessage("준비 완료!", NoticeTone.Success);
                 return this;
             case "PLAYER_READY":
                 SetServerMessage("상대방이 준비했습니다.");
