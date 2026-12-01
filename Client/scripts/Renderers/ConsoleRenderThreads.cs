@@ -54,6 +54,11 @@ sealed class ConsoleRenderThreads : IDisposable
                 drawing = true;
             }
             try { draw(); }
+            catch (ArgumentOutOfRangeException)
+            {
+                // 그리는 도중 창 크기가 바뀌어 커서가 창 밖을 가리킨 경우다. 이 화면만 건너뛰고 다음 화면을 그린다.
+                // 출력 오류로 게임 전체를 끝내면 서버는 퇴장으로 보고 패배 처리한다.
+            }
             catch (Exception ex)
             {
                 lock (gate)

@@ -63,6 +63,7 @@ static class InGameRenderer
         {
             TextRenderer.WriteLine("선택한 팀: " + string.Join(" / ", teamNames));
             TextRenderer.WriteLine("상대방의 선택을 기다립니다.");
+            TextRenderer.WriteLine($"{InGameState.LeaveCommand}: 방에서 나가기");
         }
         else if (selectedPokemon == null)
         {
@@ -74,6 +75,7 @@ static class InGameRenderer
             TextRenderer.WriteLine($"필터  세대: {generation} / 타입: {pokemonList.Type ?? "전체"} / 메가진화: {mega}");
             TextRenderer.WriteLine("메가진화 필터: 메가진화 / 세대·타입과 함께: 세대 3 타입 물 메가진화");
             TextRenderer.WriteLine("필터 해제: 세대 0 / 타입 0 / 메가진화 0");
+            TextRenderer.WriteLine(SelectionCommands);
             TextRenderer.WriteLine($"{teamNames.Count + 1}번째 포켓몬의 번호나 이름을 입력하세요.");
         }
         else
@@ -86,6 +88,7 @@ static class InGameRenderer
             bool chooseAll = requiredMoves < PokemonSelection.MaxMoves;
             TextRenderer.WriteLine(chooseAll ? "0. 배울 수 있는 기술 모두 선택 후 확정"
                 : $"0. 기술 {requiredMoves}개 무작위 선택 후 확정 (현재 선택한 기술을 대체)");
+            TextRenderer.WriteLine(SelectionCommands);
             // 팀에 같은 종이 없으므로 이름으로 몇 번째인지 찾는다.
             int order = teamNames.ToList().IndexOf(DisplayName(selectedPokemon)) + 1;
             TextRenderer.Write($"{order}번째 포켓몬 ");
@@ -97,7 +100,7 @@ static class InGameRenderer
         // 마지막 줄이 입력 줄이다. 남은 시간 뒤에서 입력한다.
         if (catalog != null && timerSeconds is int seconds)
         {
-            TextRenderer.Write(FormatTimer(seconds) + (submitted ? "" : "> "));
+            TextRenderer.Write(FormatTimer(seconds) + "> ");   // 팀을 낸 뒤에도 나가기를 입력할 수 있다.
             timerColumn = 0;
         }
     }
@@ -119,6 +122,9 @@ static class InGameRenderer
             TextRenderer.WriteLine();
         }
     }
+
+    private static readonly string SelectionCommands =
+        $"{InGameState.UndoCommand}: 마지막 선택 되돌리기 / {InGameState.LeaveCommand}: 방에서 나가기";
 
     // 기술 선택 화면에서 지금 기술을 고르는 포켓몬 이름 색
     private const string SelectedPokemonColor = "#FFD43B";
@@ -173,14 +179,41 @@ static class InGameRenderer
             BattlePanelRenderer.Draw(panel.Lines, panel.X, panel.Y);
 
         int logY = panels.Max(panel => panel.Y + panel.Lines.Length) + 1;
-        for (int index = 0; index < battleLog.Count; index++)
-            TextRenderer.At(leftX, logY + index, TextRenderer.FitToWidth(battleLog[index], width - 4));
+        // 창이 낮아도 입력 줄과 안내는 마지막 줄 안에 둔다. 남는 줄이 모자라면 최근 기록만 보인다.
+        int promptY = Math.Min(logY + 7, height - 1);
+        int noticeY = Math.Min(logY + 6, promptY - 1);
+        int logRows = Math.Clamp(noticeY - logY, 0, battleLog.Count);
+        for (int index = 0; index < logRows; index++)
+            TextRenderer.At(leftX, logY + index,
+                TextRenderer.FitToWidth(battleLog[battleLog.Count - logRows + index], width - 4));
         if (notification != null)
-            TextRenderer.At(leftX, logY + 6, TextRenderer.FitToWidth(notification, width - 4));
+            TextRenderer.At(leftX, noticeY, TextRenderer.FitToWidth(notification, width - 4));
+        // 창이 작으면 정보가 겹치거나 잘린다. 둘째 줄(포켓몬 그림 위 빈 줄)에 창을 늘려 달라고 안내한다.
+        string? sizeHint = GetSizeHint(panels, width, height, logY + 7);
+        if (sizeHint != null || sizeHintShown)
+            TextRenderer.At(leftX, 1, TextRenderer.FitToWidth(sizeHint ?? "", width - 4));
+        sizeHintShown = sizeHint != null;
         // 입력 커서가 안내 문구 바로 뒤에 오도록 마지막에 출력한다. 남은 시간은 그 줄 맨 앞에 둔다.
-        TextRenderer.At(leftX, logY + 7, (timerSeconds is int seconds ? FormatTimer(seconds) : "") + prompt);
+        TextRenderer.At(leftX, promptY, (timerSeconds is int seconds ? FormatTimer(seconds) : "") + prompt);
         if (timerSeconds != null)
             timerColumn = 2;
+    }
+
+    private static bool sizeHintShown;
+
+    // 상자가 창 밖으로 잘리거나 서로 겹치면 가로, 입력 줄이 창 아래로 나가면 세로를 늘려 달라고 안내한다.
+    private static string? GetSizeHint(BattlePanelRenderer.Panel[] panels, int width, int height, int bottomRow)
+    {
+        var boxes = panels.Where(panel => panel.Lines.Length > 0).Select(panel => (panel.X, panel.Y,
+            Right: panel.X + panel.Lines.Max(TextRenderer.DisplayWidth), Bottom: panel.Y + panel.Lines.Length)).ToArray();
+        bool narrow = boxes.Any(box => box.X < 0 || box.Right > width - 1) ||
+            boxes.Select((a, i) => boxes.Skip(i + 1).Any(b =>
+                a.X < b.Right && b.X < a.Right && a.Y < b.Bottom && b.Y < a.Bottom)).Any(overlap => overlap);
+        bool shortHeight = bottomRow >= height;
+        if (!narrow && !shortHeight) return null;
+        string direction = narrow && shortHeight ? "가로·세로로" : narrow ? "가로로" : "세로로";
+        // 좁은 창에서는 뒤가 잘리므로 해야 할 일을 앞에 둔다.
+        return $"창을 {direction} 늘려 주세요. 지금 {width}×{height}에서는 전투 정보가 겹치거나 잘립니다.";
     }
 
     internal static int GetSpriteRows(PokemonView pokemon) => PokemonRenderer.Load(

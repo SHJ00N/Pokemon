@@ -17,10 +17,43 @@ static class TextRenderer
         Console.Write("\x1b[3J");
     }
 
+    // 창 밖으로 나가는 부분은 잘라서 쓴다. 창이 좁거나 낮아도 커서 위치 예외로 클라이언트가 죽지 않는다.
+    // 마지막 열에 쓰면 터미널이 줄을 넘기거나 화면을 올리므로 마지막 열 앞까지만 쓴다.
     public static void At(int x, int y, string text)
     {
-        Console.SetCursorPosition(x, y);
-        Write(text);
+        int width = Console.BufferWidth, height = Console.BufferHeight;
+        int left = Math.Max(0, x);
+        int columns = width - 1 - left;
+        if (y < 0 || y >= height || columns <= 0) return;
+        Console.SetCursorPosition(left, y);
+        Write(Clip(text, left - x, columns));
+    }
+
+    // 앞의 skip칸을 건너뛰고 columns칸까지만 남긴다. 색상 코드는 칸을 차지하지 않으므로 모두 남긴다.
+    public static string Clip(string text, int skip, int columns)
+    {
+        if (skip <= 0 && DisplayWidth(text) <= columns) return text;
+        var result = new StringBuilder();
+        int column = 0;
+        for (int i = 0; i < text.Length;)
+        {
+            if (text[i] == '\x1b' && AnsiCode.Match(text, i) is { Success: true } code && code.Index == i)
+            {
+                result.Append(code.Value);
+                i += code.Length;
+                continue;
+            }
+            Rune.DecodeFromUtf16(text.AsSpan(i), out Rune rune, out int consumed);
+            int size = Width(rune);
+            int start = Math.Max(column, skip), end = Math.Min(column + size, skip + columns);
+            if (start == column && end == column + size)
+                result.Append(rune.ToString());
+            else if (end > start)
+                result.Append(' ', end - start);   // 경계에 걸친 전각 문자는 보이는 칸만큼 공백으로 채운다.
+            column += size;
+            i += consumed;
+        }
+        return result.ToString();
     }
 
     // 마지막 글자의 받침 유무에 따라 조사를 고른다. 예: Josa("이상해씨", "이", "가") → "가"
