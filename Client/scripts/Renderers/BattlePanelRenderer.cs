@@ -68,8 +68,9 @@ static class BattlePanelRenderer
 
     // 명령 창에 보일 것. Menu는 InGameState의 입력 단계 이름(Main, Fight, MegaEvolution, Switch, ForcedSwitch,
     // MoveSwitch, Surrender, Waiting)이고, Busy는 연출 중에 보일 안내다(그때는 입력을 받지 않는다).
+    // MoveEffectiveness: 기술마다 지금 상대에게 쓸 때의 상성 배율(변화기는 null)
     public sealed record Command(string Menu, IReadOnlyList<int>? SwitchList, bool ShowBack,
-        MegaFormView? SelectedMegaForm, string? Busy);
+        MegaFormView? SelectedMegaForm, string? Busy, double?[]? MoveEffectiveness = null);
 
     public static string[] CommandWindow(BattleView battle, Command command, int width)
     {
@@ -95,12 +96,13 @@ static class BattlePanelRenderer
         {
             case "Fight":
             {
-                string[] cells = active.Moves.Select((move, index) => MoveCell(move, index + 1, content / 2 - 1)).ToArray();
+                string[] cells = active.Moves.Select((move, index) => MoveCell(move, index + 1, content / 2 - 1,
+                    command.MoveEffectiveness is { } list && index < list.Length ? list[index] : null)).ToArray();
                 string Cell(int index) => index < cells.Length ? cells[index] : "";
                 string mega = megaForms.Length == 0 ? ""
                     : command.SelectedMegaForm == null ? "5 메가진화" : $"5 메가진화 예약 ({command.SelectedMegaForm.Name})";
                 string title = active.Moves.Length > 0 && active.Moves.All(move => move.Pp == 0 || move.BlockedByGravity)
-                    ? "기술 (고르면 발버둥)" : "기술";
+                    ? "기술 (고르면 발버둥)" : "기술 · ×는 상대에게 쓸 때의 상성";
                 return Box([Pair(Cell(0), Cell(1)), Pair(Cell(2), Cell(3)), Pair(mega, "0 취소")], title, width);
             }
             case "MegaEvolution":
@@ -119,15 +121,24 @@ static class BattlePanelRenderer
         }
     }
 
-    // 기술 칸: 번호, 타입 표식, 이름, PP. 이름이 길면 줄인다.
-    private static string MoveCell(MoveView move, int number, int width)
+    // 기술 칸: 번호, 타입 표식, 이름, PP, 상성(×2 초록, ×0.5 주황, ×0 회색). 이름이 길면 줄인다.
+    private const int EffectivenessWidth = 5;   // "×0.25"
+    private static string MoveCell(MoveView move, int number, int width, double? effectiveness)
     {
         string usage = move.Pp is int pp && move.MaxPp is int maxPp ? $"{pp}/{maxPp}" : "";
         string name = move.Name + (move.BlockedByGravity ? "(중력)" : "");
         string head = $"{number} " + TypeColorRenderer.Colorize("■", move.Type.ColorRgb) + " ";
-        int nameWidth = Math.Max(4, width - 4 - usage.Length - 1);
-        return head + TextRenderer.FitToWidth(name, nameWidth) + " " + usage;
+        int nameWidth = Math.Max(4, width - 4 - 5 - 1 - EffectivenessWidth - 1);
+        return head + TextRenderer.FitToWidth(name, nameWidth) + " " + usage.PadLeft(5) + " " + EffectivenessLabel(effectiveness);
     }
+
+    private static string EffectivenessLabel(double? multiplier) => multiplier switch
+    {
+        null or 1 => "",
+        0 => TypeColorRenderer.Colorize("×0", "#8A939B"),
+        > 1 => TypeColorRenderer.Colorize($"×{multiplier:0.##}", "#4CD964"),
+        _ => TypeColorRenderer.Colorize($"×{multiplier:0.##}", "#FF9F43")
+    };
 
     public static void Draw(IReadOnlyList<string> lines, int x, int y)
     {

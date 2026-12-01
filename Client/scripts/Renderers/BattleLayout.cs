@@ -35,7 +35,7 @@ internal readonly record struct BattleLayout(int Width, int Height, int BottomY,
     public int EffectBottom => BottomY - 1;
 
     // 기록 창과 명령 창의 가로 배치
-    public int CommandWidth => Math.Clamp((Width - 6) / 2, 40, 64);
+    public int CommandWidth => Math.Clamp((Width - 6) / 2, 40, 72);
     public int CommandX => Math.Max(2, Width - CommandWidth - 2);
     public int LogX => 2;
     public int LogWidth => Math.Max(10, CommandX - 1 - LogX);

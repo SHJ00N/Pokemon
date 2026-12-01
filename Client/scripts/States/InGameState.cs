@@ -134,7 +134,8 @@ sealed class InGameState : ClientState
         // 명령 창: 연출 중이면 안내만, 아니면 지금 입력 단계의 메뉴
         BattlePanelRenderer.Command? command = battle == null ? null : new(menu.ToString(),
             menu is BattleMenu.Switch or BattleMenu.ForcedSwitch or BattleMenu.MoveSwitch ? GetSwitchCandidates() : null,
-            ShowBack: menu == BattleMenu.Switch, SelectedMegaForm: selectedMegaForm, Busy: BusyText());
+            ShowBack: menu == BattleMenu.Switch, SelectedMegaForm: selectedMegaForm, Busy: BusyText(),
+            MoveEffectiveness: battle.Team[battle.Active].Moves.Select(MoveEffectiveness).ToArray());
         var view = (Catalog: catalog, Names: pickedPokemon.Select(InGameRenderer.DisplayName).ToArray(),
             PokemonList: pokemonList, MoveList: moveList,
             Target: target, Moves: selectedMoves.ToArray(), Submitted: submitted, Battle: DisplayBattle(),
@@ -148,6 +149,20 @@ sealed class InGameState : ClientState
     }
 
     private int OpponentFainted => seenOpponents.Count(pokemon => pokemon.CurrentHp <= 0);
+
+    // ---------- 기술 창의 상성 표시 ----------
+    // 포켓몬 목록과 함께 받은 상성표로 지금 상대의 타입에 쓸 때의 배율을 계산한다. 변화기는 표시하지 않는다.
+    // 특성·도구가 없으므로 타입만 본다. 프리즈드라이·중력 등 기술별 예외는 반영하지 않는 참고용 표시다.
+    private Dictionary<(int Attack, int Defense), double>? typeChart;
+    private double? MoveEffectiveness(MoveView move)
+    {
+        if (battle == null || catalog?.TypeChart == null) return null;
+        string? category = MovesById.GetValueOrDefault(move.MoveId)?.Category;
+        if (category is null or "변화") return null;
+        typeChart ??= catalog.TypeChart.ToDictionary(matchup => (matchup.Attack, matchup.Defense), matchup => matchup.Multiplier);
+        return battle.Opponent.Types.Aggregate(1.0,
+            (product, type) => product * typeChart.GetValueOrDefault((move.Type.TypeId, type.TypeId), 1.0));
+    }
 
     // ---------- HP 막대 줄어드는 연출 ----------
     // HP가 바뀌면 막대가 한 번에 떨어지지 않고 HpTweenMilliseconds 동안 줄어든다(늘어날 때도 같다).
