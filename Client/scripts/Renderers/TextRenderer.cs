@@ -67,22 +67,14 @@ static class TextRenderer
     // 터미널에 표시되는 칸 수. 한글 등 전각 문자는 두 칸이다.
     public static int DisplayWidth(string text) => AnsiCode.Replace(text, "").EnumerateRunes().Sum(Width);
 
-    // 한글 등 전각 문자는 두 칸으로 계산한다.
+    // 정확히 width칸으로 맞춘다. 길면 자르고 끝에 …를 붙인다. 한글 등 전각 문자는 두 칸이고, 색상 코드는 칸을 차지하지 않는다.
     public static string FitToWidth(string text, int width)
     {
         if (width <= 0) return "";
-        int total = text.EnumerateRunes().Sum(Width);
+        int total = DisplayWidth(text);
         if (total <= width) return text + new string(' ', width - total);
-        var result = new StringBuilder();
-        int used = 0;
-        foreach (Rune rune in text.EnumerateRunes())
-        {
-            int size = Width(rune);
-            if (used + size > width - 1) break;
-            result.Append(rune);
-            used += size;
-        }
-        return result.Append('…').Append(' ', width - used - 1).ToString();
+        string clipped = Clip(text, 0, width - 1);
+        return clipped + "…" + new string(' ', Math.Max(0, width - 1 - DisplayWidth(clipped)));
     }
 
     private static int Width(Rune rune) => rune.Value is >= 0x1100 and <= 0x11FF

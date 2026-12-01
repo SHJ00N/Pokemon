@@ -34,8 +34,15 @@ static class InGameRenderer
 
     // switchList: 교체 메뉴일 때 고를 수 있는 팀 번호(0부터). null이면 기술 목록을 표시한다.
     // timerSeconds: 선택 제한시간의 남은 초. null이면 표시하지 않는다.
+    // 팀 선택 화면의 포켓몬 목록 한 쪽. Entries는 지금 쪽에 보이는 포켓몬, Total은 필터에 맞는 전체 수다.
+    public sealed record PokemonListView(PokemonCatalogEntry[] Entries, int Total, int Page, int PageCount,
+        int? Generation, string? Type, bool MegaOnly, string? Search, PokemonNumbers Numbers);
+
+    // 포켓몬 목록 한 쪽에 들어가는 수. 제목·필터·안내·입력 줄(12줄)을 빼고 남는 줄을 쓴다.
+    public static int PokemonPageSize() => Math.Max(5, Console.WindowHeight - 12);
+
     public static void Draw(PokemonCatalogResponse? catalog,
-        (PokemonCatalogEntry[] Entries, int? Generation, string? Type, bool MegaOnly) pokemonList, IReadOnlyList<string> teamNames,
+        PokemonListView? pokemonList, IReadOnlyList<string> teamNames,
         PokemonCatalogEntry? selectedPokemon, IReadOnlyList<int> selectedMoves, bool submitted,
         BattleView? battle, string? notification, IReadOnlyList<string> battleLog, string prompt,
         IReadOnlyList<int>? switchList, bool showBack, bool choosingMegaForm, MegaFormView? selectedMegaForm,
@@ -67,16 +74,17 @@ static class InGameRenderer
         }
         else if (selectedPokemon == null)
         {
-            DrawPokemonCatalog(pokemonList.Entries);
+            if (pokemonList == null) return;   // 포켓몬을 고르는 중에는 항상 목록이 함께 온다.
+            DrawPokemonCatalog(pokemonList);
             if (teamNames.Count > 0)
                 TextRenderer.WriteLine("선택한 팀: " + string.Join(" / ", teamNames));
             string generation = pokemonList.Generation is int value ? $"{value}세대" : "전체";
             string mega = pokemonList.MegaOnly ? "가능한 포켓몬만" : "전체";
-            TextRenderer.WriteLine($"필터  세대: {generation} / 타입: {pokemonList.Type ?? "전체"} / 메가진화: {mega}");
-            TextRenderer.WriteLine("메가진화 필터: 메가진화 / 세대·타입과 함께: 세대 3 타입 물 메가진화");
-            TextRenderer.WriteLine("필터 해제: 세대 0 / 타입 0 / 메가진화 0");
-            TextRenderer.WriteLine(SelectionCommands);
-            TextRenderer.WriteLine($"{teamNames.Count + 1}번째 포켓몬의 번호나 이름을 입력하세요.");
+            TextRenderer.WriteLine($"필터  세대: {generation} / 타입: {pokemonList.Type ?? "전체"} / 메가진화: {mega}" +
+                $" / 검색: {pokemonList.Search ?? "없음"}");
+            TextRenderer.WriteLine("필터 예: 세대 3 / 타입 물 / 메가진화 / 검색 리자 (끄기: 세대 0, 검색 0 처럼 0)");
+            TextRenderer.WriteLine($"쪽 넘기기: {InGameState.NextPageCommand} / {InGameState.PreviousPageCommand}    {SelectionCommands}");
+            TextRenderer.WriteLine($"{teamNames.Count + 1}번째 포켓몬의 번호나 이름을 입력하세요. 이름 일부만 입력하면 검색합니다.");
         }
         else
         {
@@ -105,14 +113,16 @@ static class InGameRenderer
         }
     }
 
-    private static void DrawPokemonCatalog(IReadOnlyList<PokemonCatalogEntry> pokemon)
+    private static void DrawPokemonCatalog(PokemonListView list)
     {
-        TextRenderer.WriteLine("포켓몬 목록");
-        if (pokemon.Count == 0)
+        TextRenderer.WriteLine(list.Total == 0 ? "포켓몬 목록"
+            : $"포켓몬 목록  {list.Page + 1}/{list.PageCount}쪽 (모두 {list.Total}마리)");
+        if (list.Total == 0)
             TextRenderer.WriteLine("필터에 맞는 포켓몬이 없습니다.");
-        foreach (PokemonCatalogEntry entry in pokemon)
+        foreach (PokemonCatalogEntry entry in list.Entries)
         {
-            TextRenderer.Write($"{entry.PokemonId,5}. {TextRenderer.FitToWidth(DisplayName(entry), 32)}");
+            // 폼은 도감 번호 뒤에 순서를 붙여 표시한다. 예: 720-1 후파 (굴레를 벗어난 후파)
+            TextRenderer.Write($"{list.Numbers.Label(entry),5}. {TextRenderer.FitToWidth(DisplayName(entry), 32)}");
             foreach (TypeView type in entry.Types)
             {
                 TextRenderer.Write(" ");

@@ -9,7 +9,8 @@ static class BattlePanelRenderer
     public const int HealthBarWidth = 20;
     private const int ContentWidth = Width - 4;
 
-    public static string[] Pokemon(PokemonView pokemon)
+    // percent: 상대 포켓몬은 실제 HP 대신 남은 비율(%)만 보여 준다.
+    public static string[] Pokemon(PokemonView pokemon, bool percent = false)
     {
         string markers = string.Concat(pokemon.Types.Select(type =>
             TypeColorRenderer.Colorize("■", type.ColorRgb) + " "));
@@ -20,7 +21,16 @@ static class BattlePanelRenderer
             : (long)pokemon.CurrentHp * 2 <= pokemon.MaxHp ? "#FF9F43" : "#4CD964";
         string bar = TypeColorRenderer.Colorize(new string('█', filled), color) +
             TypeColorRenderer.Colorize(new string('░', HealthBarWidth - filled), "#46515C");
-        return Box([markers + pokemon.Name + status, $"HP [{bar}] {pokemon.CurrentHp}/{pokemon.MaxHp}"]);
+        string amount = percent ? $"{HpPercent(pokemon)}%" : $"{pokemon.CurrentHp}/{pokemon.MaxHp}";
+        return Box([markers + pokemon.Name + status, $"HP [{bar}] {amount}"]);
+    }
+
+    // 반올림하되, 조금이라도 남았으면 0%로, 조금이라도 깎였으면 100%로 보이지 않게 한다.
+    public static int HpPercent(PokemonView pokemon)
+    {
+        if (pokemon.MaxHp <= 0 || pokemon.CurrentHp <= 0) return 0;
+        if (pokemon.CurrentHp >= pokemon.MaxHp) return 100;
+        return Math.Clamp((int)Math.Round(pokemon.CurrentHp * 100.0 / pokemon.MaxHp), 1, 99);
     }
 
     public static string[] Moves(IReadOnlyList<MoveView> moves, bool showMega, MegaFormView? selectedMegaForm)
@@ -71,7 +81,7 @@ static class BattlePanelRenderer
             : Moves(active.Moves, showBack && megaForms.Length > 0, selectedMegaForm);
         return [
             new(leftX, statusY, Pokemon(active.Pokemon)),
-            new(rightX, statusY, Pokemon(battle.Opponent)),
+            new(rightX, statusY, Pokemon(battle.Opponent, percent: true)),
             new(leftX, statusY + 5, actions),
             new(leftX + Width + 3, statusY + 1, StatChanges(active.Pokemon)),
             new(rightX - changesWidth - 3, statusY + 1, opponentChanges)

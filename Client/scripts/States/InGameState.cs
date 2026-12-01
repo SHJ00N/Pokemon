@@ -37,6 +37,10 @@ sealed class InGameState : ClientState
     private int? generationFilter;
     private TypeView? typeFilter;
     private bool megaOnlyFilter;
+    private string? searchFilter;   // 이름에 이 글자가 들어간 포켓몬만 보인다. 예: "피카"
+    private int pokemonPage;        // 포켓몬 목록에서 보고 있는 쪽(0부터)
+    private PokemonNumbers? numbers;
+    private PokemonNumbers Numbers => numbers ??= new PokemonNumbers(catalog!.Pokemon);
     // 포켓몬 3마리를 먼저 모두 고른 뒤, 고른 순서대로 각 포켓몬의 기술을 최대 4개 고른다.
     private readonly List<PokemonCatalogEntry> pickedPokemon = new();
     private readonly List<PokemonSelection> team = new();   // 기술까지 고른 포켓몬
@@ -84,12 +88,21 @@ sealed class InGameState : ClientState
         shownSeconds = RemainingSeconds;
         // 출력 스레드에는 이후 입력·서버 메시지로 바뀌지 않는 시점의 값만 전달한다.
         PokemonCatalogEntry? target = MoveTarget;
-        PokemonCatalogEntry[] pokemonChoices = catalog != null && battle == null && result == null && !submitted && target == null
-            ? catalog.Pokemon.Where(MatchesPokemonFilters).ToArray() : [];
+        InGameRenderer.PokemonListView? pokemonList = null;
+        if (catalog != null && battle == null && result == null && !submitted && target == null)
+        {
+            // 창 높이에 맞춰 한 쪽만 보낸다. 창이 커져 쪽 수가 줄었으면 마지막 쪽으로 맞춘다.
+            PokemonCatalogEntry[] choices = catalog.Pokemon.Where(MatchesPokemonFilters).ToArray();
+            int size = InGameRenderer.PokemonPageSize();
+            int pageCount = Math.Max(1, (choices.Length + size - 1) / size);
+            pokemonPage = Math.Clamp(pokemonPage, 0, pageCount - 1);
+            pokemonList = new(choices.Skip(pokemonPage * size).Take(size).ToArray(), choices.Length,
+                pokemonPage, pageCount, generationFilter, typeFilter?.Name, megaOnlyFilter, searchFilter, Numbers);
+        }
         var view = (Catalog: catalog, Names: pickedPokemon.Select(InGameRenderer.DisplayName).ToArray(),
-            PokemonList: (pokemonChoices, generationFilter, typeFilter?.Name, megaOnlyFilter),
+            PokemonList: pokemonList,
             Target: target, Moves: selectedMoves.ToArray(), Submitted: submitted, Battle: battle,
-            Notice: Notification, Log: battleLog.ToArray(), Prompt: GetPrompt(),
+            Notice: ColoredNotification, Log: battleLog.ToArray(), Prompt: GetPrompt(),
             Switches: menu is BattleMenu.Switch or BattleMenu.ForcedSwitch or BattleMenu.MoveSwitch ? GetSwitchCandidates() : null,
             Back: menu is BattleMenu.Fight or BattleMenu.Switch,
             ChoosingMegaForm: menu == BattleMenu.MegaEvolution, SelectedMegaForm: selectedMegaForm,
@@ -296,7 +309,7 @@ sealed class InGameState : ClientState
         }
         if (message == "SELECTION_ACCEPTED")
         {
-            SetServerMessage("선택 완료! 상대방 선택을 기다립니다.");
+            SetServerMessage("선택 완료! 상대방 선택을 기다립니다.", NoticeTone.Success);
             return this;
         }
         if (message == "ROOM_CLOSED")
@@ -452,13 +465,22 @@ sealed class InGameState : ClientState
     private bool MatchesPokemonFilters(PokemonCatalogEntry pokemon) =>
         (generationFilter == null || pokemon.Generation == generationFilter) &&
         (typeFilter == null || pokemon.Types.Any(type => type.TypeId == typeFilter.TypeId)) &&
-        (!megaOnlyFilter || pokemon.CanMegaEvolve);
+        (!megaOnlyFilter || pokemon.CanMegaEvolve) &&
+        (searchFilter == null || InGameRenderer.DisplayName(pokemon).Contains(searchFilter, StringComparison.OrdinalIgnoreCase));
 
-    private static bool IsPokemonFilter(string? word) => word is "세대" or "타입" or "메가진화";
+    private static bool IsPokemonFilter(string? word) => word is "세대" or "타입" or "메가진화" or "검색";
+
+    // 포켓몬 목록 쪽 넘기기 명령
+    public const string NextPageCommand = "다음", PreviousPageCommand = "이전";
 
     private void HandlePokemonSelection(string input, PokemonCatalogEntry[] pokemon)
     {
         input = input.Trim();
+        if (input is NextPageCommand or PreviousPageCommand)
+        {
+            TurnPage(input == NextPageCommand ? 1 : -1, pokemon);
+            return;
+        }
         string[] parts = input.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         if (IsPokemonFilter(parts.FirstOrDefault()))
         {
@@ -466,21 +488,29 @@ sealed class InGameState : ClientState
             return;
         }
 
-        var visible = pokemon.Where(MatchesPokemonFilters);
+        // 화면 번호(25, 720-1)·폼 번호(10086)·이름이 정확히 맞으면 필터와 관계없이 고른다.
         PokemonCatalogEntry? choice;
-        if (int.TryParse(input, out int id))
-            choice = visible.FirstOrDefault(p => p.PokemonId == id);
+        if (Numbers.Find(input) is PokemonCatalogEntry numbered)
+            choice = numbered;
+        else if (int.TryParse(input, out int id))
+            choice = pokemon.FirstOrDefault(p => p.PokemonId == id);
         else
         {
-            var matches = visible.Where(p => string.Equals(InGameRenderer.DisplayName(p), input, StringComparison.OrdinalIgnoreCase)).ToArray();
+            // 같은 이름이 여러 폼에 있으면 지금 보이는 목록에서 먼저 찾는다.
+            PokemonCatalogEntry[] matches = FindByName(pokemon.Where(MatchesPokemonFilters), input);
             if (matches.Length == 0)
-                matches = visible.Where(p => string.Equals(p.Name, input, StringComparison.OrdinalIgnoreCase)).ToArray();
+                matches = FindByName(pokemon, input);
             if (matches.Length > 1)
             {
                 Notification = "같은 이름의 포켓몬이 여러 마리 있습니다. 목록의 번호나 폼을 포함한 이름을 입력하세요.";
                 return;
             }
             choice = matches.FirstOrDefault();
+            if (choice == null)
+            {
+                SearchPokemon(input, pokemon);   // 이름 일부를 입력했으면 그 글자가 들어간 포켓몬만 보여 준다.
+                return;
+            }
         }
 
         if (choice == null)
@@ -490,7 +520,46 @@ sealed class InGameState : ClientState
         else if (choice.LearnableMoveIds.Length == 0)
             Notification = "배울 수 있는 기술이 있는 포켓몬을 선택하세요.";
         else
+        {
             pickedPokemon.Add(choice);
+            // 다음 포켓몬은 다른 이름으로 찾을 것이므로 검색만 풀고 첫 쪽부터 보여 준다. 세대·타입 필터는 남긴다.
+            searchFilter = null;
+            pokemonPage = 0;
+        }
+    }
+
+    private static PokemonCatalogEntry[] FindByName(IEnumerable<PokemonCatalogEntry> pokemon, string name)
+    {
+        var matches = pokemon.Where(p => string.Equals(InGameRenderer.DisplayName(p), name, StringComparison.OrdinalIgnoreCase)).ToArray();
+        return matches.Length > 0 ? matches
+            : pokemon.Where(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)).ToArray();
+    }
+
+    private void SearchPokemon(string text, PokemonCatalogEntry[] pokemon)
+    {
+        string? previous = searchFilter;
+        searchFilter = text;
+        int count = pokemon.Count(MatchesPokemonFilters);
+        if (count == 0)
+        {
+            searchFilter = previous;
+            bool filtered = generationFilter != null || typeFilter != null || megaOnlyFilter;
+            Notification = $"이름에 '{text}'{TextRenderer.Josa(text, "이", "가")} 들어간 포켓몬이 없습니다." +
+                (filtered ? " 세대·타입·메가진화 필터를 풀고 다시 찾아 보세요." : "");
+            return;
+        }
+        pokemonPage = 0;
+        Notification = $"'{text}' 검색 결과 {count}마리. 번호를 입력하세요. (검색 해제: 검색 0)";
+    }
+
+    private void TurnPage(int delta, PokemonCatalogEntry[] pokemon)
+    {
+        int size = InGameRenderer.PokemonPageSize();
+        int pageCount = Math.Max(1, (pokemon.Count(MatchesPokemonFilters) + size - 1) / size);
+        int next = Math.Clamp(pokemonPage + delta, 0, pageCount - 1);
+        if (next == pokemonPage)
+            Notification = delta > 0 ? "마지막 쪽입니다." : "첫 쪽입니다.";
+        pokemonPage = next;
     }
 
     private void ApplyPokemonFilters(string[] parts, PokemonCatalogEntry[] pokemon)
@@ -499,13 +568,14 @@ sealed class InGameState : ClientState
         int? nextGenerationFilter = generationFilter;
         TypeView? nextTypeFilter = typeFilter;
         bool nextMegaOnlyFilter = megaOnlyFilter;
+        string? nextSearchFilter = searchFilter;
         var seen = new HashSet<string>();
         for (int i = 0; i < parts.Length;)
         {
             string filter = parts[i++];
             if (!IsPokemonFilter(filter) || !seen.Add(filter))
             {
-                Notification = "필터는 한 번씩 입력하세요. 예: 세대 3 타입 물 메가진화";
+                Notification = "필터는 한 번씩 입력하세요. 예: 세대 3 타입 물 메가진화 검색 리자";
                 return;
             }
 
@@ -543,6 +613,15 @@ sealed class InGameState : ClientState
                     }
                 }
             }
+            else if (filter == "검색")
+            {
+                if (value == "")
+                {
+                    Notification = "찾을 이름을 함께 입력하세요. 예: 검색 리자 (해제: 검색 0)";
+                    return;
+                }
+                nextSearchFilter = clear ? null : value;
+            }
             else if (clear || value is "" or "1")
                 nextMegaOnlyFilter = !clear;
             else
@@ -554,6 +633,8 @@ sealed class InGameState : ClientState
         generationFilter = nextGenerationFilter;
         typeFilter = nextTypeFilter;
         megaOnlyFilter = nextMegaOnlyFilter;
+        searchFilter = nextSearchFilter;
+        pokemonPage = 0;
     }
 
     private async Task CompleteMoveSelectionAsync(PokemonCatalogEntry pokemon, StreamWriter writer)

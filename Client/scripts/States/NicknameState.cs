@@ -8,13 +8,13 @@ sealed class NicknameState : ClientState
     // 로비와 같은 배경음을 써서 로비로 넘어갈 때 음악이 처음부터 다시 나오지 않게 한다.
     public override string BgmPath => LobbyState.TitleBgm;
 
-    protected override string Menu => LobbyState.Logo + $"\n닉네임을 입력하세요 (띄어쓰기 없이 {MaxLength}글자까지): ";
+    protected override string Menu => LobbyState.Logo + WindowSizeAdvice() + $"\n닉네임을 입력하세요 (띄어쓰기 없이 {MaxLength}글자까지): ";
 
     public override ClientState HandleServerMessage(string message)
     {
         if (message.StartsWith("NAME_ACCEPTED "))
         {
-            Notification = $"{message[14..]}님, 환영합니다!";
+            SetServerMessage($"{message[14..]}님, 환영합니다!", NoticeTone.Success);
             return ChangeState(new LobbyState());
         }
         return base.HandleServerMessage(message);
