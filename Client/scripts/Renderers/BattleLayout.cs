@@ -11,15 +11,17 @@ internal readonly record struct BattleLayout(int Width, int Height, int BottomY,
 {
     public const int BoxWidth = BattlePanelRenderer.Width;
     public const int BoxHeight = 5;      // 위아래 테두리 + 이름 줄 + HP 줄 + 능력치 변화 줄
+    public const int InfoHeight = BoxHeight + 1;   // 정보 상자 + 바로 아래 그 편에 걸린 효과 줄
     public const int WindowHeight = 5;   // 기록 창·명령 창: 위아래 테두리 + 3줄
     public const int BottomRows = WindowHeight + 3;   // 창 + 안내 줄 + 입력 줄 + 빈 마지막 줄
     public const int SpriteLeft = 2;
 
     public int OpponentBoxX => 2;
     public int PlayerBoxX => Math.Max(2, Width - BoxWidth - 2);
-    // 정보 상자 자리. 그림과 연출은 이 칸을 덮지 않는다.
+    // 정보 상자와 그 아래 효과 줄 자리. 그림과 연출은 이 칸을 덮지 않는다.
+    // 효과 줄은 상대 쪽은 상대 상자와 내 그림 사이의 빈 줄, 내 쪽은 기록 창 바로 위 줄이라 그림과 겹치지 않는다.
     public (int X, int Y, int Width, int Height)[] Masks =>
-        [(OpponentBoxX, OpponentBoxY, BoxWidth, BoxHeight), (PlayerBoxX, PlayerBoxY, BoxWidth, BoxHeight)];
+        [(OpponentBoxX, OpponentBoxY, BoxWidth, InfoHeight), (PlayerBoxX, PlayerBoxY, BoxWidth, InfoHeight)];
 
     // 그림 크기. 둘 다 크면 같은 높이에 서 보여 대각선 느낌이 사라지므로, 아래 창 위 영역의 약 60%까지만 쓴다.
     // 상대는 맨 위에 붙여 세우고(발밑이 SpriteCap+1 줄), 나는 기록 창 바로 위에 발밑을 맞춘다.

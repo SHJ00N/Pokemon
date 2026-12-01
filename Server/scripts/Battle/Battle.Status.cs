@@ -137,7 +137,7 @@ partial class Battle
         {
             int damage = Math.Max(1, user.MaxHp / 4);
             LogPokemon(attacker, $"{user.Info.Name}의 {move.Name}!");
-            LogBoth(attacker, $"분진이 폭발했다! ({damage} 데미지)");
+            LogBoth(attacker, $"분진이 폭발했다! {DamageNote(attacker, damage)}");
             DealDamage(attacker, damage);
             return;
         }
@@ -229,7 +229,7 @@ partial class Battle
         if (attacker.Struggling && user.Hp > 0)
         {
             int recoil = Math.Max(1, user.MaxHp / 4);
-            LogPokemon(attacker, $"{subject} 반동으로 데미지를 입었다! ({recoil} 데미지)");
+            LogPokemon(attacker, $"{subject} 반동으로 데미지를 입었다! {DamageNote(attacker, recoil)}");
             DealDamage(attacker, recoil);
         }
         if (move.Id == UproarMoveId)
@@ -327,18 +327,18 @@ partial class Battle
             // 2:2에서는 누가 맞았는지 함께 적는다. 쓴 쪽과 맞은 쪽의 시점에 따라 "상대"가 붙는 곳이 다르다.
             string name = target.Info.Name;
             bool sameSide = defender.Side == attacker.Side;
-            Log(attacker, DescribeMove(user, move, result, hits > 1, sameSide ? name : "상대 " + name),
-                "상대 " + DescribeMove(user, move, result, hits > 1, sameSide ? "상대 " + name : name));
+            Log(attacker, DescribeMove(user, defender, move, result, hits > 1, sameSide ? name : "상대 " + name),
+                "상대 " + DescribeMove(user, defender, move, result, hits > 1, sameSide ? "상대 " + name : name));
         }
         else
-            LogPokemon(attacker, DescribeMove(user, move, result, multiHit: hits > 1));
+            LogPokemon(attacker, DescribeMove(user, defender, move, result, multiHit: hits > 1));
         if (!hit)
             return false;
 
         // 한 번씩 맞힌다 (ApplyHit: 대타·버티기 처리).
         int dealt = 0, bodyHits = 0;    // 대타를 포함해 실제로 준 데미지(흡수·반동 기준), 포켓몬 본체에 맞은 횟수
         bool endured = false;
-        List<string> damages = [];
+        List<(string Prefix, int Amount)> damages = [];   // 타격마다 급소 여부와 실제로 준 데미지
         for (int count = 1; count <= hits; count++)
         {
             if (count > 1)
@@ -347,8 +347,8 @@ partial class Battle
                 if (!result.Hit)
                     break;  // 트리플킥은 빗나가면 거기서 끝난다.
             }
-            damages.Add((result.Critical ? "급소 " : "") + result.Damage);
             var (hitDealt, body, hitEndured) = ApplyHit(defender, move, result.Damage);
+            damages.Add((result.Critical ? "급소 " : "", hitDealt));
             dealt += hitDealt;
             endured |= hitEndured;
             if (!body)
@@ -358,7 +358,7 @@ partial class Battle
                 break;
         }
         if (hits > 1)
-            LogBoth(attacker, $"{damages.Count}번 맞았다! ({string.Join(" + ", damages)} 데미지)");
+            LogBoth(attacker, $"{damages.Count}번 맞았다! {DamageNote(defender, damages)}");
         if (endured)
             LogPokemon(defender, $"{WithJosa(target.Info.Name, "은", "는")} 공격을 버텼다!");
         if (target.Hp == 0)
@@ -472,7 +472,7 @@ partial class Battle
             Heal(attacker, amount);
         else
         {
-            LogPokemon(attacker, $"{WithJosa(user.Info.Name, "은", "는")} 반동으로 데미지를 입었다! ({amount} 데미지)");
+            LogPokemon(attacker, $"{WithJosa(user.Info.Name, "은", "는")} 반동으로 데미지를 입었다! {DamageNote(attacker, amount)}");
             DealDamage(attacker, amount);
         }
     }
@@ -836,7 +836,7 @@ partial class Battle
                 if (Random.Next(2) == 0)
                 {
                     int damage = ConfusionDamage(user);
-                    LogBoth(side, $"영문도 모른 채 자신을 공격했다! ({damage} 데미지)");
+                    LogBoth(side, $"영문도 모른 채 자신을 공격했다! {DamageNote(side, damage)}");
                     DealDamage(side, damage);
                     return false;
                 }
@@ -899,7 +899,7 @@ partial class Battle
             damage = Math.Max(1, damage);
             string cause = pokemon.Status == Burn ? "화상" : "독";
             SendStatusEffect(side, pokemon.Status);
-            LogPokemon(side, $"{WithJosa(pokemon.Info.Name, "은", "는")} {cause} 데미지를 입었다! ({damage} 데미지)");
+            LogPokemon(side, $"{WithJosa(pokemon.Info.Name, "은", "는")} {cause} 데미지를 입었다! {DamageNote(side, damage)}");
             DealDamage(side, damage);
             SendBattleState();
         }

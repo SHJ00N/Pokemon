@@ -99,7 +99,7 @@ partial class Battle
         int healed = Math.Min(Math.Max(1, amount), pokemon.MaxHp - pokemon.Hp);
         pokemon.Hp += healed;
         string cause = source == null ? "" : WithJosa(source, "으로", "로") + " ";
-        LogPokemon(side, $"{WithJosa(pokemon.Info.Name, "은", "는")} {cause}체력을 회복했다! (+{healed})");
+        LogPokemon(side, $"{WithJosa(pokemon.Info.Name, "은", "는")} {cause}체력을 회복했다! {HealNote(side, healed)}");
         SendHealEffect(side);
         return true;
     }

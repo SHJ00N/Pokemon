@@ -1,14 +1,55 @@
+using System.Text.Json;
 using Pokemon.Protocol;
 
-// 1:1 대전 진행: 행동 받기, 안내(CHOOSE_ACTION 등), 결과·재도전. 규칙 계산은 Battle이 한다.
+// 1:1 대전 진행: 팀 미리보기·선봉 선택, 행동 받기, 안내(CHOOSE_ACTION 등), 결과·재도전. 규칙 계산은 Battle이 한다.
 partial class RoomManager
 {
-    // 양쪽 팀 선택이 끝나면 전투를 만들고 첫 턴을 안내한다.
-    private void StartBattle(GameRoom room, PokemonSelection[] hostTeam, PokemonSelection[] guestTeam)
+    // 양쪽 팀 선택이 끝나면 바로 전투를 시작하지 않고 서로의 팀을 보여 준 뒤 선봉을 고르게 한다.
+    private static void SendTeamPreview(GameRoom room, PokemonSelection[] hostTeam, PokemonSelection[] guestTeam)
     {
         room.TeamDeadline = null;
+        room.LeadDeadline = Deadline(LeadTimeLimitSeconds);
+        room.Host.QueueMessage("TEAM_PREVIEW " + JsonSerializer.Serialize(new TeamPreview(
+            hostTeam.Select(p => p.PokemonId).ToArray(), guestTeam.Select(p => p.PokemonId).ToArray(), LeadTimeLimitSeconds)));
+        room.Guest!.QueueMessage("TEAM_PREVIEW " + JsonSerializer.Serialize(new TeamPreview(
+            guestTeam.Select(p => p.PokemonId).ToArray(), hostTeam.Select(p => p.PokemonId).ToArray(), LeadTimeLimitSeconds)));
+    }
+
+    // 팀 미리보기에서 선봉을 고른다. slot: 팀 번호 1~3. 양쪽 모두 고르면 전투를 시작한다.
+    public void ChooseLead(ClientSession session, int slot)
+    {
+        lock (roomsLock)
+        {
+            if (session.State is not InGameState || session.RoomId is not int roomId ||
+                !rooms.TryGetValue(roomId, out GameRoom? room) || room.Mode != RoomMode.Single ||
+                room.Guest == null || room.BattleOver ||
+                room.HostTeam == null || room.GuestTeam == null || room.Battle != null)
+            {
+                session.QueueMessage("ERROR 지금은 선봉을 고를 수 없습니다.");
+                return;
+            }
+            bool isHost = room.Host.Id == session.Id;
+            if ((isHost ? room.HostLead : room.GuestLead) != null)
+            {
+                session.QueueMessage("ERROR 이미 선봉을 골랐습니다.");
+                return;
+            }
+            if (isHost) room.HostLead = slot - 1;
+            else room.GuestLead = slot - 1;
+            session.QueueMessage("LEAD_ACCEPTED");
+            if (room.HostLead != null && room.GuestLead != null)
+                StartBattle(room);
+        }
+    }
+
+    // roomsLock 안에서 호출한다. 고른 선봉을 내보내며 전투를 만들고 첫 턴을 안내한다.
+    private void StartBattle(GameRoom room)
+    {
+        room.LeadDeadline = null;
         Battle battle = room.Battle = new Battle(data, room.Random,
-            CreateSide(room.Host, hostTeam), CreateSide(room.Guest!, guestTeam));
+            CreateSide(room.Host, room.HostTeam!), CreateSide(room.Guest!, room.GuestTeam!));
+        battle.HostSide.Slots[0].Active = room.HostLead ?? 0;
+        battle.GuestSide.Slots[0].Active = room.GuestLead ?? 0;
         battle.SendBattleState();
         Proceed(room, TurnProgress.NextTurn);
     }

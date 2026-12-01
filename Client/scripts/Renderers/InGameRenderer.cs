@@ -6,8 +6,7 @@ static class InGameRenderer
 {
 
     private static readonly BattleSpriteBuffer spriteBuffer = new();
-    private static (int Width, int Height, int StatusY)? battleLayout;
-    private const int BattleInformationRows = 26;
+    private static (int Width, int Height)? battleLayout;
 
     // 목록에 표시하는 이름. 같은 종의 다른 폼과 구분해야 하면 폼 이름을 붙인다. 예: 라이츄 (알로라의 모습)
     public static string DisplayName(PokemonCatalogEntry entry) =>
@@ -32,19 +31,34 @@ static class InGameRenderer
     }
 
 
-    // switchList: 교체 메뉴일 때 고를 수 있는 팀 번호(0부터). null이면 기술 목록을 표시한다.
+    // command: 전투 화면 명령 창에 보일 것(입력 단계, 교체 목록 등). opponentFainted: 지금까지 쓰러진 상대 포켓몬 수
     // timerSeconds: 선택 제한시간의 남은 초. null이면 표시하지 않는다.
+    // 팀 선택 화면의 포켓몬 목록 한 쪽. Entries는 지금 쪽에 보이는 포켓몬, Total은 필터에 맞는 전체 수다.
+    public sealed record PokemonListView(PokemonCatalogEntry[] Entries, int Total, int Page, int PageCount,
+        int? Generation, string? Type, bool MegaOnly, string? Search, PokemonNumbers Numbers);
+
+    // 포켓몬 목록 한 쪽에 들어가는 수. 제목·필터·안내·파티·입력 줄(13줄)을 빼고 남는 줄을 쓴다.
+    public static int PokemonPageSize() => Math.Max(5, Console.WindowHeight - 13);
+
+    private static readonly string SaveHint = $"{InGameState.SaveCommand} 1~3: 이 팀을 파티 칸에 저장 (다음 팀 선택에서 {InGameState.PartyCommand} 1로 불러오기)";
+
+    // 기술 선택 화면의 기술 목록 한 쪽. Total은 검색에 맞는 기술 수, LearnableCount는 배울 수 있는 기술 전체 수다.
+    public sealed record MoveListView(MoveView[] Entries, int Total, int Page, int PageCount, string? Search, int LearnableCount);
+
+    // 기술 목록 한 쪽에 들어가는 수. 제목·표 머리·선택 내용·안내·입력 줄(13줄)을 빼고 남는 줄을 쓴다.
+    public static int MovePageSize() => Math.Max(5, Console.WindowHeight - 13);
+
     public static void Draw(PokemonCatalogResponse? catalog,
-        (PokemonCatalogEntry[] Entries, int? Generation, string? Type, bool MegaOnly) pokemonList, IReadOnlyList<string> teamNames,
+        PokemonListView? pokemonList, MoveListView? moveList, IReadOnlyList<string> teamNames,
         PokemonCatalogEntry? selectedPokemon, IReadOnlyList<int> selectedMoves, bool submitted,
         BattleView? battle, string? notification, IReadOnlyList<string> battleLog, string prompt,
-        IReadOnlyList<int>? switchList, bool showBack, bool choosingMegaForm, MegaFormView? selectedMegaForm,
-        string? result, int? timerSeconds)
+        BattlePanelRenderer.Command? command, int opponentFainted, PreviewView? preview, string parties,
+        string? result, ResultSummary? summary, int? timerSeconds)
     {
         timerColumn = null;
-        if (battle != null && result == null)
+        if (battle != null && result == null && command != null)
         {
-            DrawBattle(battle, notification, battleLog, prompt, switchList, showBack, choosingMegaForm, selectedMegaForm, timerSeconds);
+            DrawBattle(battle, notification, battleLog, prompt, command, opponentFainted, timerSeconds);
             return;
         }
         TextRenderer.Clear();
@@ -52,49 +66,60 @@ static class InGameRenderer
         spriteBuffer.Reset();
         if (result != null)
         {
-            DrawResult(result, notification);
+            DrawResult(result, notification, summary);
             return;
         }
 
         TextRenderer.WriteLine("[게임 중] 포켓몬과 기술 선택");
         if (catalog == null)
             TextRenderer.WriteLine("서버에서 포켓몬 목록을 받는 중입니다.");
+        else if (preview != null)
+        {
+            DrawTeamPreview(preview);
+            TextRenderer.WriteLine(SaveHint);
+        }
         else if (submitted)
         {
             TextRenderer.WriteLine("선택한 팀: " + string.Join(" / ", teamNames));
             TextRenderer.WriteLine("상대방의 선택을 기다립니다.");
             TextRenderer.WriteLine($"{InGameState.LeaveCommand}: 방에서 나가기");
+            TextRenderer.WriteLine(SaveHint);
         }
         else if (selectedPokemon == null)
         {
-            DrawPokemonCatalog(pokemonList.Entries);
+            if (pokemonList == null) return;   // 포켓몬을 고르는 중에는 항상 목록이 함께 온다.
+            DrawPokemonCatalog(pokemonList);
             if (teamNames.Count > 0)
                 TextRenderer.WriteLine("선택한 팀: " + string.Join(" / ", teamNames));
             string generation = pokemonList.Generation is int value ? $"{value}세대" : "전체";
             string mega = pokemonList.MegaOnly ? "가능한 포켓몬만" : "전체";
-            TextRenderer.WriteLine($"필터  세대: {generation} / 타입: {pokemonList.Type ?? "전체"} / 메가진화: {mega}");
-            TextRenderer.WriteLine("메가진화 필터: 메가진화 / 세대·타입과 함께: 세대 3 타입 물 메가진화");
-            TextRenderer.WriteLine("필터 해제: 세대 0 / 타입 0 / 메가진화 0");
-            TextRenderer.WriteLine(SelectionCommands);
-            TextRenderer.WriteLine($"{teamNames.Count + 1}번째 포켓몬의 번호나 이름을 입력하세요.");
+            TextRenderer.WriteLine($"필터  세대: {generation} / 타입: {pokemonList.Type ?? "전체"} / 메가진화: {mega}" +
+                $" / 검색: {pokemonList.Search ?? "없음"}");
+            TextRenderer.WriteLine("필터 예: 세대 3 / 타입 물 / 메가진화 / 검색 리자 (끄기: 세대 0, 검색 0 처럼 0)");
+            TextRenderer.WriteLine($"쪽 넘기기: {InGameState.NextPageCommand} / {InGameState.PreviousPageCommand}    {SelectionCommands}");
+            TextRenderer.WriteLine(TextRenderer.FitToWidth($"저장한 파티 ({InGameState.PartyCommand} 1로 불러와 바로 내기)  {parties}",
+                Math.Max(20, Console.WindowWidth - 1)));
+            TextRenderer.WriteLine($"{teamNames.Count + 1}번째 포켓몬의 번호나 이름을 입력하세요. 이름 일부만 입력하면 검색합니다.");
         }
         else
         {
+            if (moveList == null) return;   // 기술을 고르는 중에는 항상 목록이 함께 온다.
             var movesById = catalog.Moves.ToDictionary(move => move.MoveId);
-            DrawMoveCatalog(selectedPokemon, selectedPokemon.LearnableMoveIds.Select(id => movesById[id]).ToArray());
+            DrawMoveCatalog(selectedPokemon, moveList, selectedMoves);
             TextRenderer.WriteLine("선택한 팀: " + string.Join(" / ", teamNames));
             TextRenderer.WriteLine("선택한 기술: " + string.Join(" / ", selectedMoves.Select(id => movesById[id].Name)));
             int requiredMoves = PokemonSelection.RequiredMoveCount(selectedPokemon.LearnableMoveIds.Length);
             bool chooseAll = requiredMoves < PokemonSelection.MaxMoves;
             TextRenderer.WriteLine(chooseAll ? "0. 배울 수 있는 기술 모두 선택 후 확정"
                 : $"0. 기술 {requiredMoves}개 무작위 선택 후 확정 (현재 선택한 기술을 대체)");
+            TextRenderer.WriteLine($"쪽 넘기기: {InGameState.NextPageCommand} / {InGameState.PreviousPageCommand}    검색: 기술 이름 일부나 타입 (끄기: 검색 0)");
             TextRenderer.WriteLine(SelectionCommands);
             // 팀에 같은 종이 없으므로 이름으로 몇 번째인지 찾는다.
             int order = teamNames.ToList().IndexOf(DisplayName(selectedPokemon)) + 1;
             TextRenderer.Write($"{order}번째 포켓몬 ");
             TypeColorRenderer.WriteColored(DisplayName(selectedPokemon), SelectedPokemonColor);
             string instruction = chooseAll ? $"배울 수 있는 기술 {requiredMoves}개 모두" : $"서로 다른 기술 {requiredMoves}개";
-            TextRenderer.WriteLine($"의 {selectedMoves.Count + 1}번 기술 번호를 입력하세요 ({instruction}).");
+            TextRenderer.WriteLine($"의 {selectedMoves.Count + 1}번 기술 번호나 이름을 입력하세요 ({instruction}).");
         }
         if (notification != null) TextRenderer.WriteLine("\n" + notification);
         // 마지막 줄이 입력 줄이다. 남은 시간 뒤에서 입력한다.
@@ -105,14 +130,74 @@ static class InGameRenderer
         }
     }
 
-    private static void DrawPokemonCatalog(IReadOnlyList<PokemonCatalogEntry> pokemon)
+    // ---------- 팀 미리보기 ----------
+    public sealed record PreviewView(PokemonCatalogEntry[] Mine, string[][] MineMoves, PokemonCatalogEntry[] Opponent,
+        double?[][] Give, double[][] Take, int? ChosenLead);
+
+    private static string Marked(PokemonCatalogEntry entry) =>
+        string.Concat(entry.Types.Select(type => TypeColorRenderer.Colorize("■", type.ColorRgb) + " ")) + DisplayName(entry);
+
+    private static void DrawTeamPreview(PreviewView view)
     {
-        TextRenderer.WriteLine("포켓몬 목록");
-        if (pokemon.Count == 0)
-            TextRenderer.WriteLine("필터에 맞는 포켓몬이 없습니다.");
-        foreach (PokemonCatalogEntry entry in pokemon)
+        const int column = 52, cell = 18;
+        TextRenderer.WriteLine("[팀 미리보기] 상대 팀을 확인하고 선봉(먼저 내보낼 포켓몬)을 고르세요.");
+        TextRenderer.WriteLine();
+        TextRenderer.WriteLine("  " + TextRenderer.FitToWidth("내 팀", column) + "상대 팀 (기술은 공개되지 않음)");
+        for (int i = 0; i < Math.Max(view.Mine.Length, view.Opponent.Length); i++)
         {
-            TextRenderer.Write($"{entry.PokemonId,5}. {TextRenderer.FitToWidth(DisplayName(entry), 32)}");
+            string mine = i < view.Mine.Length ? $"{i + 1}. {Marked(view.Mine[i])}" + (view.ChosenLead == i + 1
+                ? "  " + TypeColorRenderer.Colorize("← 선봉", SelectedPokemonColor) : "") : "";
+            string opponent = i < view.Opponent.Length ? Marked(view.Opponent[i]) : "";
+            TextRenderer.WriteLine("  " + TextRenderer.FitToWidth(mine, column) + opponent);
+            if (i < view.MineMoves.Length)
+                TextRenderer.WriteLine("       " + TextRenderer.FitToWidth(string.Join(" / ", view.MineMoves[i]), column - 5));
+        }
+        TextRenderer.WriteLine();
+        TextRenderer.WriteLine("  상성 참고 (타입만 봄)   왼쪽: 내 공격 기술로 줄 때 가장 좋은 배율 · 오른쪽: 상대 타입 기술을 받을 때 가장 큰 배율");
+        TextRenderer.WriteLine("  " + TextRenderer.FitToWidth("", cell) +
+            string.Concat(view.Opponent.Select(entry => TextRenderer.FitToWidth(entry.Name, cell))));
+        for (int i = 0; i < view.Mine.Length; i++)
+        {
+            string row = "  " + TextRenderer.FitToWidth($"{i + 1} {view.Mine[i].Name}", cell);
+            for (int j = 0; j < view.Opponent.Length; j++)
+                row += TextRenderer.FitToWidth(GiveLabel(view.Give[i][j]) + " / " + TakeLabel(view.Take[i][j]), cell);
+            TextRenderer.WriteLine(row);
+        }
+        TextRenderer.WriteLine();
+        TextRenderer.WriteLine(view.ChosenLead is int lead
+            ? $"선봉: {DisplayName(view.Mine[lead - 1])}. 상대방이 고르면 전투가 시작됩니다."
+            : $"선봉으로 내보낼 포켓몬 번호(1~{view.Mine.Length})를 입력하세요. 시간이 지나면 1번이 나갑니다.");
+        TextRenderer.WriteLine($"{InGameState.LeaveCommand}: 방에서 나가기");
+    }
+
+    // 줄 때: 좋으면 초록, 나쁘면 주황, 효과 없음은 회색. 받을 때: 아프면 빨강, 덜 아프면 초록
+    private static string GiveLabel(double? value) => value switch
+    {
+        null => "-",
+        0 => TypeColorRenderer.Colorize("×0", "#8A939B"),
+        > 1 => TypeColorRenderer.Colorize($"×{value:0.##}", "#4CD964"),
+        < 1 => TypeColorRenderer.Colorize($"×{value:0.##}", "#FF9F43"),
+        _ => "×1"
+    };
+
+    private static string TakeLabel(double value) => value switch
+    {
+        0 => TypeColorRenderer.Colorize("×0", "#8A939B"),
+        > 1 => TypeColorRenderer.Colorize($"×{value:0.##}", "#FF5A5A"),
+        < 1 => TypeColorRenderer.Colorize($"×{value:0.##}", "#4CD964"),
+        _ => "×1"
+    };
+
+    private static void DrawPokemonCatalog(PokemonListView list)
+    {
+        TextRenderer.WriteLine(list.Total == 0 ? "포켓몬 목록"
+            : $"포켓몬 목록  {list.Page + 1}/{list.PageCount}쪽 (모두 {list.Total}마리)");
+        if (list.Total == 0)
+            TextRenderer.WriteLine("필터에 맞는 포켓몬이 없습니다.");
+        foreach (PokemonCatalogEntry entry in list.Entries)
+        {
+            // 폼은 도감 번호 뒤에 순서를 붙여 표시한다. 예: 720-1 후파 (굴레를 벗어난 후파)
+            TextRenderer.Write($"{list.Numbers.Label(entry),5}. {TextRenderer.FitToWidth(DisplayName(entry), 32)}");
             foreach (TypeView type in entry.Types)
             {
                 TextRenderer.Write(" ");
@@ -129,98 +214,152 @@ static class InGameRenderer
     // 기술 선택 화면에서 지금 기술을 고르는 포켓몬 이름 색
     private const string SelectedPokemonColor = "#FFD43B";
 
-    private static void DrawMoveCatalog(PokemonCatalogEntry pokemon, IReadOnlyList<MoveView> moves)
+    private static void DrawMoveCatalog(PokemonCatalogEntry pokemon, MoveListView list, IReadOnlyList<int> selectedMoves)
     {
         const string nameHeader = "기술 이름";
-        int nameWidth = moves.Select(move => TextRenderer.DisplayWidth(move.Name))
+        int nameWidth = list.Entries.Select(move => TextRenderer.DisplayWidth(move.Name))
             .Prepend(TextRenderer.DisplayWidth(nameHeader)).Max();
         TypeColorRenderer.WriteColored(DisplayName(pokemon), SelectedPokemonColor);
         // 조사는 마지막 한글(폼 이름이 있으면 폼 이름)에 맞춘다.
-        TextRenderer.WriteLine($"{TextRenderer.Josa(pokemon.FormName ?? pokemon.Name, "이", "가")} 배울 수 있는 기술 목록");
+        string scope = list.Search == null ? $"모두 {list.Total}개" : $"'{list.Search}' {list.Total}개 / 모두 {list.LearnableCount}개";
+        TextRenderer.WriteLine($"{TextRenderer.Josa(pokemon.FormName ?? pokemon.Name, "이", "가")} 배울 수 있는 기술 목록" +
+            $"  {list.Page + 1}/{list.PageCount}쪽 ({scope})");
         TextRenderer.WriteLine($"번호 타입    {TextRenderer.FitToWidth(nameHeader, nameWidth)} 위력 명중률   PP  분류");
-        foreach (MoveView move in moves)
+        foreach (MoveView move in list.Entries)
         {
+            // 이미 고른 기술은 이름을 노랗게 칠하고 끝에 표시한다.
+            bool chosen = selectedMoves.Contains(move.MoveId);
+            string name = TextRenderer.FitToWidth(move.Name, nameWidth);
             TextRenderer.Write($"{move.MoveId,3}. ");
             TypeColorRenderer.WriteMarker(move.Type.ColorRgb);
             TextRenderer.Write(TextRenderer.FitToWidth(move.Type.Name, 6));
-            TextRenderer.WriteLine($" {TextRenderer.FitToWidth(move.Name, nameWidth)} {move.Power?.ToString() ?? "-",4} {move.Accuracy?.ToString() ?? "-",6} {move.MaxPp?.ToString() ?? "-",4}  {move.Category ?? "-"}");
+            TextRenderer.WriteLine($" {(chosen ? TypeColorRenderer.Colorize(name, SelectedPokemonColor) : name)} " +
+                $"{move.Power?.ToString() ?? "-",4} {move.Accuracy?.ToString() ?? "-",6} {move.MaxPp?.ToString() ?? "-",4}" +
+                $"  {TextRenderer.FitToWidth(move.Category ?? "-", 4)}" + (chosen ? "  ← 선택함" : ""));
         }
     }
 
     private static void DrawBattle(BattleView battle, string? notification, IReadOnlyList<string> battleLog,
-        string prompt, IReadOnlyList<int>? switchList, bool showBack, bool choosingMegaForm,
-        MegaFormView? selectedMegaForm, int? timerSeconds)
+        string prompt, BattlePanelRenderer.Command command, int opponentFainted, int? timerSeconds)
     {
         int width = Console.BufferWidth;
         int height = Console.BufferHeight;
-        TeamMemberView active = battle.Team[battle.Active];
-        int leftX = 2;
-        int columns = Math.Max(1, width / 2 - 4);
-        int maxRows = Math.Max(1, height - BattleInformationRows);
-        string[] player = PokemonRenderer.Load(active.Pokemon, maxRows, columns, flip: true);
-        string[] opponent = PokemonRenderer.Load(battle.Opponent, maxRows, columns, flip: false);
-        int statusY = GetSpritePositions(player.Length, opponent.Length).Bottom + 2;
-        var layout = (width, height, statusY);
-        if (battleLayout != layout)
+        var layout = BattleLayout.For(width, height);
+        if (battleLayout != (width, height))
         {
             TextRenderer.Clear();
             spriteBuffer.Reset();
-            battleLayout = layout;
+            battleLayout = (width, height);
         }
-        // HP·메뉴 갱신이 포켓몬 그림 영역을 지우지 않게 한다.
-        var clearInformation = new System.Text.StringBuilder("\x1b[0m");
-        for (int row = statusY; row < height; row++)
-            clearInformation.Append($"\x1b[{row + 1};1H\x1b[2K");
-        Console.Write(clearInformation.ToString());
-        // 맨 윗줄: 날씨·필드·공간 효과와 남은 턴. 포켓몬 그림은 둘째 줄 아래에 그리므로 겹치지 않는다.
-        TextRenderer.At(leftX, 0, TextRenderer.FitToWidth(string.Join("  ", battle.FieldEffects ?? []), width - 4));
-        var panels = BattlePanelRenderer.Arrange(battle, width, statusY, switchList, showBack, choosingMegaForm, selectedMegaForm);
-        foreach (var panel in panels)
-            BattlePanelRenderer.Draw(panel.Lines, panel.X, panel.Y);
-
-        int logY = panels.Max(panel => panel.Y + panel.Lines.Length) + 1;
-        // 창이 낮아도 입력 줄과 안내는 마지막 줄 안에 둔다. 남는 줄이 모자라면 최근 기록만 보인다.
-        int promptY = Math.Min(logY + 7, height - 1);
-        int noticeY = Math.Min(logY + 6, promptY - 1);
-        int logRows = Math.Clamp(noticeY - logY, 0, battleLog.Count);
-        for (int index = 0; index < logRows; index++)
-            TextRenderer.At(leftX, logY + index,
-                TextRenderer.FitToWidth(battleLog[battleLog.Count - logRows + index], width - 4));
+        // 아래쪽(기록·명령 창, 안내, 입력 줄)에는 그림이 오지 않으므로 줄 전체를 지우고 다시 그린다.
+        // 위쪽은 정보 상자 자리만 다시 그린다. 상자는 늘 같은 크기라 이전 내용을 덮어쓴다.
+        var clearBottom = new System.Text.StringBuilder("\x1b[0m");
+        for (int row = layout.BottomY; row < height; row++)
+            clearBottom.Append($"\x1b[{row + 1};1H\x1b[2K");
+        Console.Write(clearBottom.ToString());
+        // 맨 윗줄: 창이 작으면 늘려 달라는 안내, 아니면 날씨·필드·공간 효과와 남은 턴
+        string top = GetSizeHint(width, height) ?? string.Join("  ", battle.FieldEffects ?? []);
+        TextRenderer.At(2, 0, TextRenderer.FitToWidth(top, width - 4));
+        DrawInfoBoxes(battle, layout, opponentFainted);
+        BattlePanelRenderer.Draw(BattlePanelRenderer.LogWindow(battleLog, layout.LogWidth), layout.LogX, layout.BottomY);
+        BattlePanelRenderer.Draw(BattlePanelRenderer.CommandWindow(battle, command, layout.CommandWidth), layout.CommandX, layout.BottomY);
         if (notification != null)
-            TextRenderer.At(leftX, noticeY, TextRenderer.FitToWidth(notification, width - 4));
-        // 창이 작으면 정보가 겹치거나 잘린다. 둘째 줄(포켓몬 그림 위 빈 줄)에 창을 늘려 달라고 안내한다.
-        string? sizeHint = GetSizeHint(panels, width, height, logY + 7);
-        if (sizeHint != null || sizeHintShown)
-            TextRenderer.At(leftX, 1, TextRenderer.FitToWidth(sizeHint ?? "", width - 4));
-        sizeHintShown = sizeHint != null;
+            TextRenderer.At(2, layout.NoticeY, TextRenderer.FitToWidth(notification, width - 4));
         // 입력 커서가 안내 문구 바로 뒤에 오도록 마지막에 출력한다. 남은 시간은 그 줄 맨 앞에 둔다.
-        TextRenderer.At(leftX, promptY, (timerSeconds is int seconds ? FormatTimer(seconds) : "") + prompt);
+        TextRenderer.At(2, layout.PromptY, (timerSeconds is int seconds ? FormatTimer(seconds) : "") + prompt);
         if (timerSeconds != null)
             timerColumn = 2;
     }
 
-    private static bool sizeHintShown;
+    // ---------- 전체 기록 보기 ('기록' 명령) ----------
+    // 제목 2줄, 안내 1줄, 빈 줄 1줄, 입력 줄 1줄, 빈 마지막 줄 1줄을 뺀 만큼씩 한 쪽에 보인다.
+    private static int HistoryPageSize() => Math.Max(5, Console.WindowHeight - 6);
+    public static int HistoryPageCount(int lines) => Math.Max(1, (lines + HistoryPageSize() - 1) / HistoryPageSize());
 
-    // 상자가 창 밖으로 잘리거나 서로 겹치면 가로, 입력 줄이 창 아래로 나가면 세로를 늘려 달라고 안내한다.
-    private static string? GetSizeHint(BattlePanelRenderer.Panel[] panels, int width, int height, int bottomRow)
+    public static void DrawHistory(string[] lines, int page, int? timerSeconds)
     {
-        var boxes = panels.Where(panel => panel.Lines.Length > 0).Select(panel => (panel.X, panel.Y,
-            Right: panel.X + panel.Lines.Max(TextRenderer.DisplayWidth), Bottom: panel.Y + panel.Lines.Length)).ToArray();
-        bool narrow = boxes.Any(box => box.X < 0 || box.Right > width - 1) ||
-            boxes.Select((a, i) => boxes.Skip(i + 1).Any(b =>
-                a.X < b.Right && b.X < a.Right && a.Y < b.Bottom && b.Y < a.Bottom)).Any(overlap => overlap);
-        bool shortHeight = bottomRow >= height;
+        TextRenderer.Clear();
+        battleLayout = null;      // 돌아가면 전투 화면 전체를 다시 그린다.
+        spriteBuffer.Reset();
+        int size = HistoryPageSize(), pageCount = HistoryPageCount(lines.Length);
+        page = Math.Clamp(page, 0, pageCount - 1);
+        TextRenderer.WriteLine($"[전투 기록]  {page + 1}/{pageCount}쪽 · 모두 {lines.Count(line => !line.StartsWith("──"))}줄");
+        TextRenderer.WriteLine();
+        foreach (string line in lines.Skip(page * size).Take(size))
+            TextRenderer.WriteLine(line.StartsWith("──") ? TypeColorRenderer.Colorize(line, "#F4C542") : "  " + line);
+        TextRenderer.WriteLine();
+        TextRenderer.WriteLine($"{InGameState.PreviousPageCommand}: 앞쪽 기록 · {InGameState.NextPageCommand}: 뒤쪽 기록 · Enter: 전투 화면으로 돌아가기");
+        TextRenderer.Write((timerSeconds is int seconds ? FormatTimer(seconds) : "") + "> ");
+        timerColumn = timerSeconds == null ? null : 0;
+    }
+
+    // 정보 상자 두 개만 다시 그린다. HP 막대가 줄어드는 연출 중에 매 프레임 부른다.
+    // 창 크기가 바뀌었으면 곧 전체를 다시 그리므로 여기서는 그리지 않는다.
+    public static void DrawInfoBoxes(BattleView battle, int opponentFainted)
+    {
+        int width = Console.BufferWidth, height = Console.BufferHeight;
+        if (battleLayout != (width, height)) return;
+        // 입력 중인 글자가 흐트러지지 않게 커서를 저장했다가 되돌린다.
+        Console.Write("\u001b7");
+        DrawInfoBoxes(battle, BattleLayout.For(width, height), opponentFainted);
+        Console.Write("\u001b8");
+    }
+
+    private static void DrawInfoBoxes(BattleView battle, BattleLayout layout, int opponentFainted)
+    {
+        int teamSize = battle.Team.Length;
+        int alive = battle.Team.Count(member => member.Pokemon.CurrentHp > 0);
+        BattlePanelRenderer.Draw(BattlePanelRenderer.InfoBox(battle.Opponent, "상대", percent: true,
+            teamSize - opponentFainted, teamSize), layout.OpponentBoxX, layout.OpponentBoxY);
+        BattlePanelRenderer.Draw(BattlePanelRenderer.InfoBox(battle.Team[battle.Active].Pokemon, "나", percent: false,
+            alive, teamSize), layout.PlayerBoxX, layout.PlayerBoxY);
+        TextRenderer.At(layout.OpponentBoxX, layout.OpponentBoxY + BattleLayout.BoxHeight,
+            BattlePanelRenderer.SideEffects(battle.OpponentSideEffects));
+        TextRenderer.At(layout.PlayerBoxX, layout.PlayerBoxY + BattleLayout.BoxHeight,
+            BattlePanelRenderer.SideEffects(battle.SideEffects));
+    }
+
+    // 두 정보 상자와 양쪽 그림이 겹치거나, 그림이 너무 작아지는 창이면 늘려 달라고 안내한다.
+    private static string? GetSizeHint(int width, int height)
+    {
+        bool narrow = width < BattleLayout.MinWidth, shortHeight = height < BattleLayout.MinHeight;
         if (!narrow && !shortHeight) return null;
         string direction = narrow && shortHeight ? "가로·세로로" : narrow ? "가로로" : "세로로";
         // 좁은 창에서는 뒤가 잘리므로 해야 할 일을 앞에 둔다.
         return $"창을 {direction} 늘려 주세요. 지금 {width}×{height}에서는 전투 정보가 겹치거나 잘립니다.";
     }
 
-    internal static int GetSpriteRows(PokemonView pokemon) => PokemonRenderer.Load(
-        pokemon, Math.Max(1, Console.BufferHeight - BattleInformationRows),
-        Math.Max(1, Console.BufferWidth / 2 - 4), flip: false).Length;
+    internal static int GetSpriteRows(PokemonView pokemon, bool onPlayer)
+    {
+        var layout = BattleLayout.For(Console.BufferWidth, Console.BufferHeight);
+        return PokemonRenderer.Load(pokemon, onPlayer ? layout.PlayerMaxRows : layout.OpponentMaxRows,
+            layout.SpriteColumns, flip: onPlayer).Length;
+    }
 
-    // Animation frames update only the sprite area, leaving menus and logs steady.
+    // 양쪽 그림과 화면 위치. 연출은 모두 이 위치를 기준으로 그린다.
+    internal readonly record struct SpriteScene(BattleLayout Layout, string[] Player, int PlayerX, int PlayerY,
+        string[] Opponent, int OpponentX, int OpponentY)
+    {
+        public static SpriteScene For(BattleView battle, int width, int height)
+        {
+            var layout = BattleLayout.For(width, height);
+            string[] player = PokemonRenderer.Load(battle.Team[battle.Active].Pokemon, layout.PlayerMaxRows, layout.SpriteColumns, flip: true);
+            string[] opponent = PokemonRenderer.Load(battle.Opponent, layout.OpponentMaxRows, layout.SpriteColumns, flip: false);
+            var (px, py) = layout.PlayerSprite(player);
+            var (ox, oy) = layout.OpponentSprite(opponent);
+            return new(layout, player, px, py, opponent, ox, oy);
+        }
+
+        public (int X, int Y) Center(bool onPlayer, int jumpOffset = 0)
+        {
+            string[] sprite = onPlayer ? Player : Opponent;
+            var (minX, maxX) = PokemonRenderer.GetHorizontalBounds(sprite);
+            return ((onPlayer ? PlayerX : OpponentX) + (minX + maxX + 1) / 2,
+                (onPlayer ? PlayerY : OpponentY) + jumpOffset + sprite.Length / 2);
+        }
+    }
+
+    // 연출 프레임은 그림 영역만 고친다. 정보 상자·기록·메뉴는 그대로 둔다.
     public static void DrawBattleFrame(BattleView battle, BattleAnimationFrame frame, long now)
     {
         var (playerJumpOffset, opponentJumpOffset, flashPlayer, flashOpponent,
@@ -228,114 +367,88 @@ static class InGameRenderer
             statusEffect, healing, summon, withdraw, megaEvolution) = frame;
         int width = Console.BufferWidth;
         int height = Console.BufferHeight;
-        int columns = Math.Max(1, width / 2 - 4);
-        int maxRows = Math.Max(1, height - BattleInformationRows);
-        string[] player = PokemonRenderer.Load(battle.Team[battle.Active].Pokemon, maxRows, columns, flip: true);
-        string[] opponent = PokemonRenderer.Load(battle.Opponent, maxRows, columns, flip: false);
-        int rightX = width - Math.Max(BattlePanelRenderer.Width,
-            PokemonRenderer.GetHorizontalBounds(opponent).MaxX + 1) - 2;
-        var positions = GetSpritePositions(player.Length, opponent.Length);
-        int playerY = positions.PlayerY + playerJumpOffset;
-        int opponentY = positions.OpponentY + opponentJumpOffset;
+        var scene = SpriteScene.For(battle, width, height);
+        var layout = scene.Layout;
+        int playerY = scene.PlayerY + playerJumpOffset;
+        int opponentY = scene.OpponentY + opponentJumpOffset;
 
-        spriteBuffer.BeginFrame();
-        BattleWeatherRenderer.Draw(battle.Weather, now, width - 1, 2, positions.Bottom, spriteBuffer);
-        BattleTerrainRenderer.Draw(battle.Terrain, now, width - 1, 2, positions.Bottom, spriteBuffer);
+        spriteBuffer.BeginFrame(layout.Masks);
+        BattleWeatherRenderer.Draw(battle.Weather, now, width - 1, layout.EffectTop, layout.EffectBottom, spriteBuffer);
+        BattleTerrainRenderer.Draw(battle.Terrain, now, width - 1, layout.EffectTop, layout.EffectBottom, spriteBuffer);
         if (withdraw is { } exit)
-            DrawWithdrawFrame(spriteBuffer, player, opponent, rightX, width, exit, playerFaintProgress, opponentFaintProgress);
+            DrawWithdrawFrame(spriteBuffer, scene, width, exit, playerFaintProgress, opponentFaintProgress);
         else if (summon is { } entry)
-            DrawSummonFrame(spriteBuffer, player, opponent, rightX, width, entry, playerFaintProgress, opponentFaintProgress);
+            DrawSummonFrame(spriteBuffer, scene, width, entry, playerFaintProgress, opponentFaintProgress);
         else
         {
-            DrawPokemonSprites(spriteBuffer, player, opponent, rightX, playerJumpOffset, opponentJumpOffset,
+            DrawPokemonSprites(spriteBuffer, scene, playerJumpOffset, opponentJumpOffset,
                 flashPlayer || megaEvolution is { OnPlayer: true, HidePokemon: true },
                 flashOpponent || megaEvolution is { OnPlayer: false, HidePokemon: true },
                 playerFaintProgress, opponentFaintProgress);
         }
         if (megaEvolution is { ImageIndex: > 0 } mega)
         {
-            string[] target = mega.OnPlayer ? player : opponent;
-            var (minX, maxX) = PokemonRenderer.GetHorizontalBounds(target);
-            int centerX = (mega.OnPlayer ? 2 : rightX) + (minX + maxX + 1) / 2;
-            int centerY = (mega.OnPlayer ? playerY : opponentY) + target.Length / 2;
+            var center = scene.Center(mega.OnPlayer, mega.OnPlayer ? playerJumpOffset : opponentJumpOffset);
             foreach (var cell in AttackImageRenderer.GetMegaEvolutionCells(mega.ImageIndex,
-                centerX, centerY, flip: !mega.OnPlayer, width, 2, positions.Bottom))
+                center.X, center.Y, flip: !mega.OnPlayer, width, layout.EffectTop, layout.EffectBottom))
                 spriteBuffer.SetPixel(cell.X, cell.Y, cell.Ansi, cell.Character);
         }
         if (attack is { } attackFrame)
         {
-            var (playerMin, playerMax) = PokemonRenderer.GetHorizontalBounds(player);
-            var (opponentMin, opponentMax) = PokemonRenderer.GetHorizontalBounds(opponent);
-            AttackImageRenderer.DrawAttackFrame(attackFrame,
-                (2 + (playerMin + playerMax) / 2, playerY + player.Length / 2),
-                (rightX + (opponentMin + opponentMax) / 2, opponentY + opponent.Length / 2),
-                width, 2, positions.Bottom, spriteBuffer);
+            AttackImageRenderer.DrawAttackFrame(attackFrame, scene.Center(true, playerJumpOffset),
+                scene.Center(false, opponentJumpOffset), width, layout.EffectTop, layout.EffectBottom, spriteBuffer);
         }
         if (statusEffect is { } status)
         {
-            string[] target = status.OnPlayer ? player : opponent;
-            int targetX = status.OnPlayer ? 2 : rightX;
-            int targetY = status.OnPlayer ? playerY : opponentY;
-            DrawStatusOverlay(spriteBuffer, status, target, targetX, targetY, width);
+            string[] target = status.OnPlayer ? scene.Player : scene.Opponent;
+            DrawStatusOverlay(spriteBuffer, status, target, status.OnPlayer ? scene.PlayerX : scene.OpponentX,
+                status.OnPlayer ? playerY : opponentY, width);
         }
         if (healing is { } healFrame)
         {
-            string[] target = healFrame.OnPlayer ? player : opponent;
-            int targetX = healFrame.OnPlayer ? 2 : rightX;
-            int targetY = healFrame.OnPlayer ? playerY : opponentY;
-            DrawHealingOverlay(spriteBuffer, healFrame.ImageIndex, target, targetX, targetY, width);
+            string[] target = healFrame.OnPlayer ? scene.Player : scene.Opponent;
+            DrawHealingOverlay(spriteBuffer, healFrame.ImageIndex, target, healFrame.OnPlayer ? scene.PlayerX : scene.OpponentX,
+                healFrame.OnPlayer ? playerY : opponentY, width);
         }
         spriteBuffer.Flush(width, height);
     }
 
-    // 두 포켓몬의 발밑을 정보 상자 바로 위에 맞추고, 키가 작은 쪽을 아래로 내린다.
-    internal static (int PlayerY, int OpponentY, int Bottom) GetSpritePositions(int playerRows, int opponentRows)
-    {
-        int bottom = 2 + Math.Max(playerRows, opponentRows);
-        return (bottom - playerRows, bottom - opponentRows, bottom);
-    }
-
-    internal static void DrawPokemonSprites(BattleSpriteBuffer buffer, string[] player, string[] opponent,
-        int rightX, int playerJumpOffset = 0, int opponentJumpOffset = 0,
+    internal static void DrawPokemonSprites(BattleSpriteBuffer buffer, SpriteScene scene,
+        int playerJumpOffset = 0, int opponentJumpOffset = 0,
         bool hidePlayer = false, bool hideOpponent = false,
         double playerFaintProgress = 0, double opponentFaintProgress = 0,
         int playerHorizontalOffset = 0, int opponentHorizontalOffset = 0)
     {
-        var positions = GetSpritePositions(player.Length, opponent.Length);
-        buffer.AddImage(player, 2 + playerHorizontalOffset, positions.PlayerY + playerJumpOffset, hidePlayer,
-            (int)Math.Round(Math.Clamp(playerFaintProgress, 0, 1) * player.Length));
-        buffer.AddImage(opponent, rightX + opponentHorizontalOffset, positions.OpponentY + opponentJumpOffset, hideOpponent,
-            (int)Math.Round(Math.Clamp(opponentFaintProgress, 0, 1) * opponent.Length));
+        buffer.AddImage(scene.Player, scene.PlayerX + playerHorizontalOffset, scene.PlayerY + playerJumpOffset, hidePlayer,
+            (int)Math.Round(Math.Clamp(playerFaintProgress, 0, 1) * scene.Player.Length));
+        buffer.AddImage(scene.Opponent, scene.OpponentX + opponentHorizontalOffset, scene.OpponentY + opponentJumpOffset, hideOpponent,
+            (int)Math.Round(Math.Clamp(opponentFaintProgress, 0, 1) * scene.Opponent.Length));
     }
 
-    internal static void DrawSummonFrame(BattleSpriteBuffer buffer, string[] player, string[] opponent,
-        int rightX, int width, SummonAnimation.Frame frame,
+    internal static void DrawSummonFrame(BattleSpriteBuffer buffer, SpriteScene scene, int width, SummonAnimation.Frame frame,
         double playerFaintProgress = 0, double opponentFaintProgress = 0)
     {
-        DrawPokemonSprites(buffer, player, opponent, rightX,
+        DrawPokemonSprites(buffer, scene,
             hidePlayer: !frame.ShowPlayer, hideOpponent: !frame.ShowOpponent,
             playerFaintProgress: playerFaintProgress, opponentFaintProgress: opponentFaintProgress);
         if (frame.ThrowOnPlayer is not bool onPlayer || width < 3) return;
 
-        var positions = GetSpritePositions(player.Length, opponent.Length);
-        string[] target = onPlayer ? player : opponent;
-        var (minX, maxX) = PokemonRenderer.GetHorizontalBounds(target);
-        int targetX = (onPlayer ? 2 : rightX) + (minX + maxX + 1) / 2;
+        // 몬스터볼은 그 포켓몬의 발밑으로 떨어진다. 상대는 화면 위쪽, 나는 아래쪽이다.
+        string[] target = onPlayer ? scene.Player : scene.Opponent;
+        int targetX = scene.Center(onPlayer).X;
+        int top = scene.Layout.EffectTop, bottom = onPlayer ? scene.Layout.PlayerFeetY : scene.Layout.OpponentFeetY;
         int ballRows = Math.Max(1, Math.Min(12, Math.Min(target.Length / 2, (width - 2) / 8)));
-        var position = GetSummonBallPosition(onPlayer, frame.ThrowProgress, targetX,
-            width, 2, positions.Bottom, ballRows);
-        AttackImageRenderer.DrawPokeball(position.X, position.Y, flip: !onPlayer,
-            width, 2, positions.Bottom, ballRows, buffer);
+        var position = GetSummonBallPosition(onPlayer, frame.ThrowProgress, targetX, width, top, bottom, ballRows);
+        AttackImageRenderer.DrawPokeball(position.X, position.Y, flip: !onPlayer, width, top, bottom, ballRows, buffer);
     }
 
-    internal static void DrawWithdrawFrame(BattleSpriteBuffer buffer, string[] player, string[] opponent,
-        int rightX, int width, WithdrawAnimation.Frame frame,
+    internal static void DrawWithdrawFrame(BattleSpriteBuffer buffer, SpriteScene scene, int width, WithdrawAnimation.Frame frame,
         double playerFaintProgress = 0, double opponentFaintProgress = 0)
     {
         double progress = Math.Clamp(frame.Progress, 0, 1);
-        int playerDistance = 2 + PokemonRenderer.GetHorizontalBounds(player).MaxX + 1;
-        int opponentDistance = Math.Max(0, width - 1 - rightX - PokemonRenderer.GetHorizontalBounds(opponent).MinX);
-        DrawPokemonSprites(buffer, player, opponent, rightX,
+        int playerDistance = scene.PlayerX + PokemonRenderer.GetHorizontalBounds(scene.Player).MaxX + 1;
+        int opponentDistance = Math.Max(0, width - 1 - scene.OpponentX - PokemonRenderer.GetHorizontalBounds(scene.Opponent).MinX);
+        DrawPokemonSprites(buffer, scene,
             playerFaintProgress: playerFaintProgress, opponentFaintProgress: opponentFaintProgress,
             playerHorizontalOffset: frame.OnPlayer ? -(int)Math.Round(playerDistance * progress) : 0,
             opponentHorizontalOffset: frame.OnOpponent ? (int)Math.Round(opponentDistance * progress) : 0);
@@ -370,10 +483,42 @@ static class InGameRenderer
             y + target.Length / 2, width, y, y + target.Length, buffer);
     }
 
-    private static void DrawResult(string result, string? notification)
+    // 결과 화면의 한 판 요약. Mine은 내 팀 3마리의 마지막 모습, Opponents는 전투에서 본 상대 포켓몬이다.
+    public sealed record ResultSummary(int Turns, TimeSpan Duration, PokemonView[] Mine, PokemonView[] Opponents, int TeamSize);
+
+    private const string FaintedColor = "#8A939B";
+
+    // 내 포켓몬은 HP 수치, 상대 포켓몬은 비율(전투 화면과 같은 기준)로 보이고 HP 막대와 같은 색을 쓴다.
+    private static string SummaryHp(PokemonView pokemon, bool exact)
+    {
+        if (pokemon.CurrentHp <= 0) return TypeColorRenderer.Colorize("쓰러짐", FaintedColor);
+        string color = (long)pokemon.CurrentHp * 5 <= pokemon.MaxHp ? "#FF5A5A"
+            : (long)pokemon.CurrentHp * 2 <= pokemon.MaxHp ? "#FF9F43" : "#4CD964";
+        return TypeColorRenderer.Colorize(exact ? $"{pokemon.CurrentHp}/{pokemon.MaxHp}" : $"{BattlePanelRenderer.HpPercent(pokemon)}%", color);
+    }
+
+    private static string[] FormatSummary(ResultSummary summary)
+    {
+        int knockedOut = summary.Opponents.Count(pokemon => pokemon.CurrentHp <= 0);
+        int fainted = summary.Mine.Count(pokemon => pokemon.CurrentHp <= 0);
+        int minutes = (int)summary.Duration.TotalMinutes, seconds = summary.Duration.Seconds;
+        string time = minutes > 0 ? $"{minutes}분 {seconds}초" : $"{seconds}초";
+        int unseen = Math.Max(0, summary.TeamSize - summary.Opponents.Length);
+        return [
+            $"한 판 요약   {summary.Turns}턴 · {time} · 쓰러뜨린 포켓몬 {knockedOut}마리 · 쓰러진 포켓몬 {fainted}마리",
+            "내 포켓몬    " + string.Join(" · ", summary.Mine.Select(pokemon => $"{pokemon.Name} {SummaryHp(pokemon, exact: true)}")),
+            "상대 포켓몬  " + string.Join(" · ", summary.Opponents.Select(pokemon => $"{pokemon.Name} {SummaryHp(pokemon, exact: false)}")
+                .Concat(unseen > 0 ? [$"보지 못한 포켓몬 {unseen}마리"] : []))
+        ];
+    }
+
+    private static void DrawResult(string result, string? notification, ResultSummary? summary)
     {
         int width = Console.BufferWidth, height = Console.BufferHeight;
-        var cells = AttackImageRenderer.GetResultCells(result, width, 1, Math.Max(2, height - 6)).ToArray();
+        // 요약이 있으면 그 줄 수만큼 그림 영역을 줄여 메뉴와 안내가 창 아래로 밀리지 않게 한다.
+        string[] summaryLines = summary == null ? [] : FormatSummary(summary);
+        int reserved = summaryLines.Length == 0 ? 0 : summaryLines.Length + 1;
+        var cells = AttackImageRenderer.GetResultCells(result, width, 1, Math.Max(2, height - 6 - reserved)).ToArray();
         int menuY = 3;
         if (cells.Length > 0)
         {
@@ -388,9 +533,13 @@ static class InGameRenderer
             // 무승부나 리소스가 없는 경우에도 결과와 재도전 메뉴를 표시한다.
             TextRenderer.At(2, 1, result == "DRAW" ? "DRAW" : result == "WIN" ? "Victory!" : "Loss...");
         }
-        Console.SetCursorPosition(0, Math.Min(menuY, Math.Max(0, height - 4)));
+        Console.SetCursorPosition(0, Math.Min(menuY, Math.Max(0, height - 4 - reserved)));
         TextRenderer.WriteLine();
-        TextRenderer.WriteLine("  1. 재도전  2. 나가기");
+        foreach (string line in summaryLines)
+            TextRenderer.WriteLine("  " + line);
+        if (summaryLines.Length > 0)
+            TextRenderer.WriteLine();
+        TextRenderer.WriteLine($"  1. 재도전  2. 나가기      ({InGameState.SaveCommand} 1~3: 이번 팀을 파티 칸에 저장)");
         if (notification != null)
             TextRenderer.WriteLine("\n  " + notification);
     }

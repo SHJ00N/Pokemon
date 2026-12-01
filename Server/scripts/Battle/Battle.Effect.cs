@@ -319,8 +319,8 @@ partial class Battle
             if (pokemon.Hp == 0 || !pokemon.LeechSeeded)
                 continue;
             int damage = Math.Min(pokemon.Hp, Math.Max(1, pokemon.MaxHp / 8));
-            Log(side, $"씨뿌리기가 {pokemon.Info.Name}의 체력을 빼앗는다! ({damage} 데미지)",
-                $"씨뿌리기가 상대 {pokemon.Info.Name}의 체력을 빼앗는다! ({damage} 데미지)");
+            Log(side, $"씨뿌리기가 {pokemon.Info.Name}의 체력을 빼앗는다! {DamageNote(side, damage)}",
+                $"씨뿌리기가 상대 {pokemon.Info.Name}의 체력을 빼앗는다! {DamageNote(side, damage)}");
             DealDamage(side, damage);
             Heal(DefaultTarget(side), damage);
             SendBattleState();
@@ -339,13 +339,13 @@ partial class Battle
             if (pokemon.Hp > 0 && pokemon.Nightmare)
             {
                 int damage = Math.Max(1, pokemon.MaxHp / 4);
-                LogPokemon(side, $"{subject} 악몽에 시달리고 있다! ({damage} 데미지)");
+                LogPokemon(side, $"{subject} 악몽에 시달리고 있다! {DamageNote(side, damage)}");
                 DealDamage(side, damage);
             }
             if (pokemon.Hp > 0 && pokemon.Cursed)
             {
                 int damage = Math.Max(1, pokemon.MaxHp / 4);
-                LogPokemon(side, $"{subject} 저주를 받고 있다! ({damage} 데미지)");
+                LogPokemon(side, $"{subject} 저주를 받고 있다! {DamageNote(side, damage)}");
                 DealDamage(side, damage);
             }
         }

@@ -75,10 +75,11 @@ partial class RoomManager
         room.HostLead ??= 0;
         room.GuestLead ??= 0;
         StartBattle(room);
+        Battle battle = room.Battle!;
         if (hostLate)
-            Log(room, room.HostSide!, "시간 초과로 1번 포켓몬을 선봉으로 내보냈다!", "상대가 시간 초과로 1번 포켓몬을 선봉으로 내보냈다!");
+            battle.Log(battle.HostSide.Slots[0], "시간 초과로 1번 포켓몬을 선봉으로 내보냈다!", "상대가 시간 초과로 1번 포켓몬을 선봉으로 내보냈다!");
         if (guestLate)
-            Log(room, room.GuestSide!, "시간 초과로 1번 포켓몬을 선봉으로 내보냈다!", "상대가 시간 초과로 1번 포켓몬을 선봉으로 내보냈다!");
+            battle.Log(battle.GuestSide.Slots[0], "시간 초과로 1번 포켓몬을 선봉으로 내보냈다!", "상대가 시간 초과로 1번 포켓몬을 선봉으로 내보냈다!");
     }
 
     // 시간이 지나면 사용할 수 있는 기술을 무작위로 고른다. 교체를 기다리는 중이면 남은 첫 포켓몬을 내보낸다.
