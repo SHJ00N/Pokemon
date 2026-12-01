@@ -114,14 +114,14 @@ partial class RoomManager
         {
             double multiplier = pokemon.Types.Aggregate(1.0, (product, type) => product * data.GetMultiplier(TypeIdOf("바위"), type));
             int damage = Math.Max(1, (int)(pokemon.MaxHp * multiplier / 8));
-            Log(room, side, $"뾰족한 바위가 {name}에게 박혔다! ({damage} 데미지)", $"뾰족한 바위가 상대 {name}에게 박혔다! ({damage} 데미지)");
+            Log(room, side, $"뾰족한 바위가 {name}에게 박혔다! {DamageNote(side, damage)}", $"뾰족한 바위가 상대 {name}에게 박혔다! {DamageNote(side, damage)}");
             DealDamage(room, side, damage);
         }
         bool grounded = IsGrounded(room, pokemon);
         if (pokemon.Hp > 0 && grounded && side.Spikes > 0)
         {
             int damage = Math.Max(1, side.Spikes switch { 1 => pokemon.MaxHp / 8, 2 => pokemon.MaxHp / 6, _ => pokemon.MaxHp / 4 });
-            LogPokemon(room, side, $"{subject} 압정뿌리기의 데미지를 입었다! ({damage} 데미지)");
+            LogPokemon(room, side, $"{subject} 압정뿌리기의 데미지를 입었다! {DamageNote(side, damage)}");
             DealDamage(room, side, damage);
         }
         if (pokemon.Hp > 0 && grounded && side.ToxicSpikes > 0)
@@ -223,7 +223,7 @@ partial class RoomManager
                 continue;
             }
             int damage = Math.Max(1, pokemon.MaxHp / 8);
-            LogPokemon(room, side, $"{subject} {pokemon.BoundMove}의 데미지를 입었다! ({damage} 데미지)");
+            LogPokemon(room, side, $"{subject} {pokemon.BoundMove}의 데미지를 입었다! {DamageNote(side, damage)}");
             DealDamage(room, side, damage);
             SendBattleState(room);
         }

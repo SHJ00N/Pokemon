@@ -262,7 +262,7 @@ partial class RoomManager
                 continue;
             int damage = Math.Max(1, pokemon.MaxHp / 16);
             string cause = weather == Sand ? "모래바람에 의한 데미지를 입었다!" : "싸라기눈을 맞았다!";
-            LogPokemon(room, side, $"{WithJosa(pokemon.Info.Name, "은", "는")} {cause} ({damage} 데미지)");
+            LogPokemon(room, side, $"{WithJosa(pokemon.Info.Name, "은", "는")} {cause} {DamageNote(side, damage)}");
             DealDamage(room, side, damage);
             SendBattleState(room);
         }

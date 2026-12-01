@@ -206,7 +206,7 @@ partial class RoomManager
     {
         BattlePokemon user = side.Current;
         int damage = Math.Max(1, user.MaxHp / 2);
-        LogPokemon(room, side, $"{WithJosa(user.Info.Name, "은", "는")} 의욕이 넘쳐서 땅에 부딪혔다! ({damage} 데미지)");
+        LogPokemon(room, side, $"{WithJosa(user.Info.Name, "은", "는")} 의욕이 넘쳐서 땅에 부딪혔다! {DamageNote(side, damage)}");
         DealDamage(room, side, damage);
     }
 
@@ -267,7 +267,7 @@ partial class RoomManager
             else
                 text += (result.Critical ? " 급소에 맞았다!" : "") +
                         (result.Effectiveness > 1 ? " 효과가 굉장했다!" : result.Effectiveness < 1 ? " 효과가 별로인 듯하다..." : "") +
-                        $" ({result.Damage} 데미지)";
+                        " " + DamageNote(side, result.Damage);
             LogPokemon(room, side, text);
             if (!hit)
                 continue;

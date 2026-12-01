@@ -67,7 +67,7 @@ partial class RoomManager
         else if (target.ProtectKind == "spiky")
         {
             int damage = Math.Max(1, user.MaxHp / 8);
-            LogPokemon(room, attacker, $"{WithJosa(user.Info.Name, "은", "는")} 니들가드에 찔렸다! ({damage} 데미지)");
+            LogPokemon(room, attacker, $"{WithJosa(user.Info.Name, "은", "는")} 니들가드에 찔렸다! {DamageNote(attacker, damage)}");
             DealDamage(room, attacker, damage);
         }
     }

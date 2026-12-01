@@ -134,7 +134,7 @@ partial class RoomManager
         {
             int damage = Math.Max(1, user.MaxHp / 4);
             LogPokemon(room, attacker, $"{user.Info.Name}의 {move.Name}!");
-            LogBoth(room, attacker, $"분진이 폭발했다! ({damage} 데미지)");
+            LogBoth(room, attacker, $"분진이 폭발했다! {DamageNote(attacker, damage)}");
             DealDamage(room, attacker, damage);
             return;
         }
@@ -218,7 +218,7 @@ partial class RoomManager
         if (attacker.Struggling && user.Hp > 0)
         {
             int recoil = Math.Max(1, user.MaxHp / 4);
-            LogPokemon(room, attacker, $"{subject} 반동으로 데미지를 입었다! ({recoil} 데미지)");
+            LogPokemon(room, attacker, $"{subject} 반동으로 데미지를 입었다! {DamageNote(attacker, recoil)}");
             DealDamage(room, attacker, recoil);
         }
         if (move.Id == UproarMoveId)
@@ -310,14 +310,14 @@ partial class RoomManager
         SendMoveEffect(room, attacker, move, hit ? result.Effectiveness : 0);
         // 집단구타는 참여하는 포켓몬 수만큼 때린다.
         int hits = !hit ? 1 : move.Id == BeatUpMoveId ? BeatUpMembers(attacker).Length : RollHitCount(move);
-        LogPokemon(room, attacker, DescribeMove(user, move, result, multiHit: hits > 1));
+        LogPokemon(room, attacker, DescribeMove(user, defender, move, result, multiHit: hits > 1));
         if (!hit)
             return false;
 
         // 한 번씩 맞힌다 (ApplyHit: 대타·버티기 처리).
         int dealt = 0, bodyHits = 0;    // 대타를 포함해 실제로 준 데미지(흡수·반동 기준), 포켓몬 본체에 맞은 횟수
         bool endured = false;
-        List<string> damages = [];
+        List<(string Prefix, int Amount)> damages = [];   // 타격마다 급소 여부와 실제로 준 데미지
         for (int count = 1; count <= hits; count++)
         {
             if (count > 1)
@@ -326,8 +326,8 @@ partial class RoomManager
                 if (!result.Hit)
                     break;  // 트리플킥은 빗나가면 거기서 끝난다.
             }
-            damages.Add((result.Critical ? "급소 " : "") + result.Damage);
             var (hitDealt, body, hitEndured) = ApplyHit(room, defender, move, result.Damage);
+            damages.Add((result.Critical ? "급소 " : "", hitDealt));
             dealt += hitDealt;
             endured |= hitEndured;
             if (!body)
@@ -337,7 +337,7 @@ partial class RoomManager
                 break;
         }
         if (hits > 1)
-            LogBoth(room, attacker, $"{damages.Count}번 맞았다! ({string.Join(" + ", damages)} 데미지)");
+            LogBoth(room, attacker, $"{damages.Count}번 맞았다! {DamageNote(defender, damages)}");
         if (endured)
             LogPokemon(room, defender, $"{WithJosa(target.Info.Name, "은", "는")} 공격을 버텼다!");
         if (target.Hp == 0)
@@ -451,7 +451,7 @@ partial class RoomManager
             Heal(room, attacker, amount);
         else
         {
-            LogPokemon(room, attacker, $"{WithJosa(user.Info.Name, "은", "는")} 반동으로 데미지를 입었다! ({amount} 데미지)");
+            LogPokemon(room, attacker, $"{WithJosa(user.Info.Name, "은", "는")} 반동으로 데미지를 입었다! {DamageNote(attacker, amount)}");
             DealDamage(room, attacker, amount);
         }
     }
@@ -815,7 +815,7 @@ partial class RoomManager
                 if (Random.Shared.Next(2) == 0)
                 {
                     int damage = ConfusionDamage(user);
-                    LogBoth(room, side, $"영문도 모른 채 자신을 공격했다! ({damage} 데미지)");
+                    LogBoth(room, side, $"영문도 모른 채 자신을 공격했다! {DamageNote(side, damage)}");
                     DealDamage(room, side, damage);
                     return false;
                 }
@@ -879,7 +879,7 @@ partial class RoomManager
             damage = Math.Max(1, damage);
             string cause = pokemon.Status == Burn ? "화상" : "독";
             SendStatusEffect(room, side, pokemon.Status);
-            LogPokemon(room, side, $"{WithJosa(pokemon.Info.Name, "은", "는")} {cause} 데미지를 입었다! ({damage} 데미지)");
+            LogPokemon(room, side, $"{WithJosa(pokemon.Info.Name, "은", "는")} {cause} 데미지를 입었다! {DamageNote(side, damage)}");
             DealDamage(room, side, damage);
             SendBattleState(room);
         }

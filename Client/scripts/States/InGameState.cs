@@ -63,6 +63,10 @@ sealed class InGameState : ClientState
     private BattleMenu menuBeforeSurrender = BattleMenu.Main; // 항복 확인에서 뒤로 가면 돌아갈 단계
     private string? result;                                   // "WIN", "LOSE" 또는 "DRAW"
     private readonly List<string> battleLog = new();
+    // 결과 화면의 한 판 요약에 쓴다. 턴 수는 행동 선택 안내(CHOOSE_ACTION·LOCKED)를 받은 횟수다.
+    private int turnCount;
+    private long? battleStartedAt, battleEndedAt;
+    private readonly List<PokemonView> seenOpponents = new();   // 본 상대 포켓몬의 마지막 모습(종마다 하나, 메가진화하면 메가 폼)
     private readonly BattleAnimationManager animations;
 
     // 선택 제한시간 (서버 RoomManager.Timer.cs와 같은 값). 서버는 남은 시간을 보내지 않으므로
@@ -114,6 +118,10 @@ sealed class InGameState : ClientState
             moveList = new(choices.Skip(movePage * size).Take(size).ToArray(), choices.Length,
                 movePage, pageCount, moveSearch, target.LearnableMoveIds.Distinct().Count());
         }
+        InGameRenderer.ResultSummary? summary = result != null && battle != null && battleStartedAt is long started
+            ? new(turnCount, TimeSpan.FromMilliseconds((battleEndedAt ?? Environment.TickCount64) - started),
+                battle.Team.Select(member => member.Pokemon).ToArray(), seenOpponents.ToArray(), TeamSize)
+            : null;
         var view = (Catalog: catalog, Names: pickedPokemon.Select(InGameRenderer.DisplayName).ToArray(),
             PokemonList: pokemonList, MoveList: moveList,
             Target: target, Moves: selectedMoves.ToArray(), Submitted: submitted, Battle: battle,
@@ -121,10 +129,10 @@ sealed class InGameState : ClientState
             Switches: menu is BattleMenu.Switch or BattleMenu.ForcedSwitch or BattleMenu.MoveSwitch ? GetSwitchCandidates() : null,
             Back: menu is BattleMenu.Fight or BattleMenu.Switch,
             ChoosingMegaForm: menu == BattleMenu.MegaEvolution, SelectedMegaForm: selectedMegaForm,
-            Result: result, Seconds: shownSeconds);
+            Result: result, Summary: summary, Seconds: shownSeconds);
         ConsoleRenderThreads.Information(() => InGameRenderer.Draw(
             view.Catalog, view.PokemonList, view.MoveList, view.Names, view.Target, view.Moves, view.Submitted, view.Battle, view.Notice,
-            view.Log, view.Prompt, view.Switches, view.Back, view.ChoosingMegaForm, view.SelectedMegaForm, view.Result, view.Seconds));
+            view.Log, view.Prompt, view.Switches, view.Back, view.ChoosingMegaForm, view.SelectedMegaForm, view.Result, view.Summary, view.Seconds));
         if (view.Battle != null && view.Result == null)
             QueueBattleFrame(view.Battle, Environment.TickCount64);
     }
@@ -192,6 +200,7 @@ sealed class InGameState : ClientState
             if (battle == null)
             {
                 Notification = "양쪽 플레이어의 포켓몬 선택이 완료되었습니다.";
+                battleStartedAt = receivedAt;
                 deadline = null;    // 포켓몬 선택 제한시간 끝. 행동 선택 제한시간은 CHOOSE_ACTION부터 센다.
                 animations.StartSummon();
             }
@@ -271,6 +280,8 @@ sealed class InGameState : ClientState
         if (message is "CHOOSE_ACTION" or "CHOOSE_SWITCH" or "CHOOSE_SWITCH_MIDTURN" or "WAIT_SWITCH" or "LOCKED")
         {
             selectedMegaForm = null;
+            if (message is "CHOOSE_ACTION" or "LOCKED")
+                turnCount++;
             menu = message switch
             {
                 "CHOOSE_ACTION" => BattleMenu.Main,
@@ -289,6 +300,7 @@ sealed class InGameState : ClientState
             // BATTLE_END <WIN|LOSE|DRAW> [SURRENDER|LEFT|TIMEOUT]: 항복·퇴장·시간 초과로 끝났으면 이유가 붙는다.
             string[] parts = message.Split(' ');
             result = parts[1];
+            battleEndedAt = receivedAt;
             menu = BattleMenu.Waiting;
             Notification = parts.Length < 3 ? null : (parts[1], parts[2]) switch
             {
@@ -395,6 +407,9 @@ sealed class InGameState : ClientState
     {
         ApplyHealthEffects(next);
         battle = next;
+        int seen = seenOpponents.FindIndex(pokemon => pokemon.SpeciesId == next.Opponent.SpeciesId);
+        if (seen >= 0) seenOpponents[seen] = next.Opponent;
+        else seenOpponents.Add(next.Opponent);
         withdrawingPlayer = false;
     }
 

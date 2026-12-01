@@ -52,7 +52,7 @@ static class InGameRenderer
         PokemonCatalogEntry? selectedPokemon, IReadOnlyList<int> selectedMoves, bool submitted,
         BattleView? battle, string? notification, IReadOnlyList<string> battleLog, string prompt,
         IReadOnlyList<int>? switchList, bool showBack, bool choosingMegaForm, MegaFormView? selectedMegaForm,
-        string? result, int? timerSeconds)
+        string? result, ResultSummary? summary, int? timerSeconds)
     {
         timerColumn = null;
         if (battle != null && result == null)
@@ -65,7 +65,7 @@ static class InGameRenderer
         spriteBuffer.Reset();
         if (result != null)
         {
-            DrawResult(result, notification);
+            DrawResult(result, notification, summary);
             return;
         }
 
@@ -395,10 +395,42 @@ static class InGameRenderer
             y + target.Length / 2, width, y, y + target.Length, buffer);
     }
 
-    private static void DrawResult(string result, string? notification)
+    // 결과 화면의 한 판 요약. Mine은 내 팀 3마리의 마지막 모습, Opponents는 전투에서 본 상대 포켓몬이다.
+    public sealed record ResultSummary(int Turns, TimeSpan Duration, PokemonView[] Mine, PokemonView[] Opponents, int TeamSize);
+
+    private const string FaintedColor = "#8A939B";
+
+    // 내 포켓몬은 HP 수치, 상대 포켓몬은 비율(전투 화면과 같은 기준)로 보이고 HP 막대와 같은 색을 쓴다.
+    private static string SummaryHp(PokemonView pokemon, bool exact)
+    {
+        if (pokemon.CurrentHp <= 0) return TypeColorRenderer.Colorize("쓰러짐", FaintedColor);
+        string color = (long)pokemon.CurrentHp * 5 <= pokemon.MaxHp ? "#FF5A5A"
+            : (long)pokemon.CurrentHp * 2 <= pokemon.MaxHp ? "#FF9F43" : "#4CD964";
+        return TypeColorRenderer.Colorize(exact ? $"{pokemon.CurrentHp}/{pokemon.MaxHp}" : $"{BattlePanelRenderer.HpPercent(pokemon)}%", color);
+    }
+
+    private static string[] FormatSummary(ResultSummary summary)
+    {
+        int knockedOut = summary.Opponents.Count(pokemon => pokemon.CurrentHp <= 0);
+        int fainted = summary.Mine.Count(pokemon => pokemon.CurrentHp <= 0);
+        int minutes = (int)summary.Duration.TotalMinutes, seconds = summary.Duration.Seconds;
+        string time = minutes > 0 ? $"{minutes}분 {seconds}초" : $"{seconds}초";
+        int unseen = Math.Max(0, summary.TeamSize - summary.Opponents.Length);
+        return [
+            $"한 판 요약   {summary.Turns}턴 · {time} · 쓰러뜨린 포켓몬 {knockedOut}마리 · 쓰러진 포켓몬 {fainted}마리",
+            "내 포켓몬    " + string.Join(" · ", summary.Mine.Select(pokemon => $"{pokemon.Name} {SummaryHp(pokemon, exact: true)}")),
+            "상대 포켓몬  " + string.Join(" · ", summary.Opponents.Select(pokemon => $"{pokemon.Name} {SummaryHp(pokemon, exact: false)}")
+                .Concat(unseen > 0 ? [$"보지 못한 포켓몬 {unseen}마리"] : []))
+        ];
+    }
+
+    private static void DrawResult(string result, string? notification, ResultSummary? summary)
     {
         int width = Console.BufferWidth, height = Console.BufferHeight;
-        var cells = AttackImageRenderer.GetResultCells(result, width, 1, Math.Max(2, height - 6)).ToArray();
+        // 요약이 있으면 그 줄 수만큼 그림 영역을 줄여 메뉴와 안내가 창 아래로 밀리지 않게 한다.
+        string[] summaryLines = summary == null ? [] : FormatSummary(summary);
+        int reserved = summaryLines.Length == 0 ? 0 : summaryLines.Length + 1;
+        var cells = AttackImageRenderer.GetResultCells(result, width, 1, Math.Max(2, height - 6 - reserved)).ToArray();
         int menuY = 3;
         if (cells.Length > 0)
         {
@@ -413,8 +445,12 @@ static class InGameRenderer
             // 무승부나 리소스가 없는 경우에도 결과와 재도전 메뉴를 표시한다.
             TextRenderer.At(2, 1, result == "DRAW" ? "DRAW" : result == "WIN" ? "Victory!" : "Loss...");
         }
-        Console.SetCursorPosition(0, Math.Min(menuY, Math.Max(0, height - 4)));
+        Console.SetCursorPosition(0, Math.Min(menuY, Math.Max(0, height - 4 - reserved)));
         TextRenderer.WriteLine();
+        foreach (string line in summaryLines)
+            TextRenderer.WriteLine("  " + line);
+        if (summaryLines.Length > 0)
+            TextRenderer.WriteLine();
         TextRenderer.WriteLine("  1. 재도전  2. 나가기");
         if (notification != null)
             TextRenderer.WriteLine("\n  " + notification);

@@ -675,7 +675,7 @@ partial class RoomManager
     }
 
     // multiHit: 연속기는 급소와 데미지를 타격마다 따로 알리므로 여기서는 상성만 적는다.
-    private static string DescribeMove(BattlePokemon attacker, PokemonMoveInfo move,
+    private static string DescribeMove(BattlePokemon attacker, BattleSide defender, PokemonMoveInfo move,
         (bool Supported, bool Hit, int Damage, double Effectiveness, bool Critical) result, bool multiHit = false)
     {
         string text = $"{attacker.Info.Name}의 {move.Name}!";
@@ -687,7 +687,7 @@ partial class RoomManager
         if (result.Critical && !multiHit) text += " 급소에 맞았다!";
         if (result.Effectiveness > 1) text += " 효과가 굉장했다!";
         else if (result.Effectiveness < 1) text += " 효과가 별로인 듯하다...";
-        return multiHit ? text : text + $" ({result.Damage} 데미지)";
+        return multiHit ? text : text + " " + DamageNote(defender, result.Damage);
     }
 
     // 마지막 글자의 받침 유무에 따라 조사를 붙인다. 예: 마기라스를, 이상해씨를, 파이리가
@@ -699,11 +699,52 @@ partial class RoomManager
     }
 
     // 같은 사건을 행동한 플레이어와 상대에게 각자의 시점으로 보낸다.
+    // 문구 안의 데미지·회복 표시(DamageNote·HealNote)는 받는 사람에 맞춰 채운다.
     private static void Log(GameRoom room, BattleSide actor, string mine, string theirs)
     {
-        actor.Player.QueueMessage("BATTLE_LOG " + mine);
-        GetOther(room, actor).Player.QueueMessage("BATTLE_LOG " + theirs);
+        ClientSession other = GetOther(room, actor).Player;
+        actor.Player.QueueMessage("BATTLE_LOG " + FillNotes(mine, actor.Player));
+        other.QueueMessage("BATTLE_LOG " + FillNotes(theirs, other));
     }
+
+    // 기록의 데미지·회복 표시. 그 포켓몬의 플레이어에게는 실제 HP 변화량을, 상대에게는 최대 HP 대비 비율(%)을 보인다.
+    // 상대 HP를 비율로만 보여 주는 정보 상자와 맞춘다. 표시 자리에는 아래 표식을 넣고 Log에서 받는 사람마다 바꾼다.
+    // 표식: \u0001 주인 세션 Id \u0002 최대 HP \u0002 형식 \u0002 머리말:양;머리말:양… \u0001
+    private const char NoteStart = '\u0001', NoteSep = '\u0002';
+    private static readonly System.Text.RegularExpressions.Regex NotePattern =
+        new("\u0001([0-9a-f]{32})\u0002(\\d+)\u0002(\\w+)\u0002([^\u0001]*)\u0001");
+
+    // 기록을 남긴 뒤 HP를 깎는 곳에서 쓴다. 남은 HP보다 큰 데미지는 실제로 깎이는 만큼(남은 HP)으로 줄여 보인다.
+    private static string DamageNote(BattleSide target, int damage) =>
+        Note(target, "damage", [("", Math.Min(damage, target.Current.Hp))]);
+
+    // 연속기처럼 이미 맞힌 뒤에 기록하는 곳에서 쓴다. 타격마다 실제로 준 데미지와 머리말(급소)을 받는다.
+    private static string DamageNote(BattleSide target, IEnumerable<(string Prefix, int Amount)> hits) =>
+        Note(target, "damage", hits);
+
+    private static string HealNote(BattleSide target, int healed) => Note(target, "heal", [("", healed)]);
+
+    private static string Note(BattleSide target, string kind, IEnumerable<(string Prefix, int Amount)> parts) =>
+        $"{NoteStart}{target.Player.Id:N}{NoteSep}{target.Current.MaxHp}{NoteSep}{kind}{NoteSep}" +
+        string.Join(";", parts.Select(part => $"{part.Prefix}:{part.Amount}")) + NoteStart;
+
+    private static string FillNotes(string text, ClientSession viewer) => NotePattern.Replace(text, match =>
+    {
+        bool own = match.Groups[1].Value == viewer.Id.ToString("N");
+        int maxHp = Math.Max(1, int.Parse(match.Groups[2].Value));
+        var amounts = match.Groups[4].Value.Split(';').Select(part =>
+        {
+            int colon = part.LastIndexOf(':');
+            string prefix = part[..colon];
+            int amount = int.Parse(part[(colon + 1)..]);
+            // 비율은 반올림하되 조금이라도 변했으면 1% 이상으로 보인다.
+            string value = own ? $"{amount}" : $"{(amount <= 0 ? 0 : Math.Max(1, (int)Math.Round(amount * 100.0 / maxHp)))}%";
+            return prefix + value;
+        });
+        return match.Groups[3].Value == "heal"
+            ? $"(+{string.Join(" + ", amounts)})"
+            : $"({string.Join(" + ", amounts)} 데미지)";
+    });
 
     private void SendBattleState(GameRoom room, BattleSide? megaEvolved = null)
     {
