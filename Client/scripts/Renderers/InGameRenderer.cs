@@ -37,8 +37,10 @@ static class InGameRenderer
     public sealed record PokemonListView(PokemonCatalogEntry[] Entries, int Total, int Page, int PageCount,
         int? Generation, string? Type, bool MegaOnly, string? Search, PokemonNumbers Numbers);
 
-    // 포켓몬 목록 한 쪽에 들어가는 수. 제목·필터·안내·입력 줄(12줄)을 빼고 남는 줄을 쓴다.
-    public static int PokemonPageSize() => Math.Max(5, Console.WindowHeight - 12);
+    // 포켓몬 목록 한 쪽에 들어가는 수. 제목·필터·안내·파티·입력 줄(13줄)을 빼고 남는 줄을 쓴다.
+    public static int PokemonPageSize() => Math.Max(5, Console.WindowHeight - 13);
+
+    private static readonly string SaveHint = $"{InGameState.SaveCommand} 1~3: 이 팀을 파티 칸에 저장 (다음 팀 선택에서 {InGameState.PartyCommand} 1로 불러오기)";
 
     // 기술 선택 화면의 기술 목록 한 쪽. Total은 검색에 맞는 기술 수, LearnableCount는 배울 수 있는 기술 전체 수다.
     public sealed record MoveListView(MoveView[] Entries, int Total, int Page, int PageCount, string? Search, int LearnableCount);
@@ -50,7 +52,7 @@ static class InGameRenderer
         PokemonListView? pokemonList, MoveListView? moveList, IReadOnlyList<string> teamNames,
         PokemonCatalogEntry? selectedPokemon, IReadOnlyList<int> selectedMoves, bool submitted,
         BattleView? battle, string? notification, IReadOnlyList<string> battleLog, string prompt,
-        BattlePanelRenderer.Command? command, int opponentFainted, PreviewView? preview,
+        BattlePanelRenderer.Command? command, int opponentFainted, PreviewView? preview, string parties,
         string? result, ResultSummary? summary, int? timerSeconds)
     {
         timerColumn = null;
@@ -72,12 +74,16 @@ static class InGameRenderer
         if (catalog == null)
             TextRenderer.WriteLine("서버에서 포켓몬 목록을 받는 중입니다.");
         else if (preview != null)
+        {
             DrawTeamPreview(preview);
+            TextRenderer.WriteLine(SaveHint);
+        }
         else if (submitted)
         {
             TextRenderer.WriteLine("선택한 팀: " + string.Join(" / ", teamNames));
             TextRenderer.WriteLine("상대방의 선택을 기다립니다.");
             TextRenderer.WriteLine($"{InGameState.LeaveCommand}: 방에서 나가기");
+            TextRenderer.WriteLine(SaveHint);
         }
         else if (selectedPokemon == null)
         {
@@ -91,6 +97,8 @@ static class InGameRenderer
                 $" / 검색: {pokemonList.Search ?? "없음"}");
             TextRenderer.WriteLine("필터 예: 세대 3 / 타입 물 / 메가진화 / 검색 리자 (끄기: 세대 0, 검색 0 처럼 0)");
             TextRenderer.WriteLine($"쪽 넘기기: {InGameState.NextPageCommand} / {InGameState.PreviousPageCommand}    {SelectionCommands}");
+            TextRenderer.WriteLine(TextRenderer.FitToWidth($"저장한 파티 ({InGameState.PartyCommand} 1로 불러와 바로 내기)  {parties}",
+                Math.Max(20, Console.WindowWidth - 1)));
             TextRenderer.WriteLine($"{teamNames.Count + 1}번째 포켓몬의 번호나 이름을 입력하세요. 이름 일부만 입력하면 검색합니다.");
         }
         else
@@ -527,7 +535,7 @@ static class InGameRenderer
             TextRenderer.WriteLine("  " + line);
         if (summaryLines.Length > 0)
             TextRenderer.WriteLine();
-        TextRenderer.WriteLine("  1. 재도전  2. 나가기");
+        TextRenderer.WriteLine($"  1. 재도전  2. 나가기      ({InGameState.SaveCommand} 1~3: 이번 팀을 파티 칸에 저장)");
         if (notification != null)
             TextRenderer.WriteLine("\n  " + notification);
     }

@@ -144,11 +144,11 @@ sealed class InGameState : ClientState
             PokemonList: pokemonList, MoveList: moveList,
             Target: target, Moves: selectedMoves.ToArray(), Submitted: submitted, Battle: DisplayBattle(),
             Notice: ColoredNotification, Log: battleLog.ToArray(), Prompt: GetPrompt(),
-            Command: command, OpponentFainted: OpponentFainted, Preview: PreviewScreen(),
+            Command: command, OpponentFainted: OpponentFainted, Preview: PreviewScreen(), Parties: PartyLine(),
             Result: result, Summary: summary, Seconds: shownSeconds);
         ConsoleRenderThreads.Information(() => InGameRenderer.Draw(
             view.Catalog, view.PokemonList, view.MoveList, view.Names, view.Target, view.Moves, view.Submitted, view.Battle, view.Notice,
-            view.Log, view.Prompt, view.Command, view.OpponentFainted, view.Preview, view.Result, view.Summary, view.Seconds));
+            view.Log, view.Prompt, view.Command, view.OpponentFainted, view.Preview, view.Parties, view.Result, view.Summary, view.Seconds));
         if (battle != null && result == null && !showingHistory)
             QueueBattleFrame(battle, Environment.TickCount64);
     }
@@ -529,10 +529,14 @@ sealed class InGameState : ClientState
             await HandleBattleInput(input, writer);
         else if (catalog == null)
             Notification = "서버에서 포켓몬 목록을 받는 중입니다.";
+        else if (submitted && SlotOf(input, SaveCommand) is string saveSlot)
+            SaveParty(saveSlot);
         else if (submitted && preview != null)
             await HandleLeadInput(input, writer);
         else if (submitted)
             Notification = $"상대방의 선택을 기다리는 중입니다. 나가려면 {LeaveCommand}를 입력하세요.";
+        else if (SlotOf(input, PartyCommand) is string partySlot)
+            await LoadPartyAsync(partySlot, writer);
         else if (input == UndoCommand)
             UndoSelection();
         else if (MoveTarget is not PokemonCatalogEntry target)
@@ -892,9 +896,82 @@ sealed class InGameState : ClientState
         selectedMoves.Clear();
         ResetMoveList();
         if (team.Count == TeamSize)
+            await SubmitTeamAsync(writer);
+    }
+
+    private async Task SubmitTeamAsync(StreamWriter writer)
+    {
+        await writer.WriteLineAsync("SELECT_TEAM " + JsonSerializer.Serialize(team));
+        submitted = true;
+        // 마지막으로 낸 팀은 '최근' 칸에 저절로 저장한다. 저장에 실패해도 게임은 계속한다.
+        if (PartyStore.Save(PartyStore.RecentSlot, team) == null)
+            parties = PartyStore.Load();
+    }
+
+    // ---------- 파티 저장 ----------
+    // 팀 선택 화면에서 '파티 1'(또는 '파티 최근')로 저장한 팀을 불러와 바로 낸다.
+    // 팀을 낸 뒤(기다림·미리보기·결과 화면)에는 '저장 1'~'저장 3'으로 이번 팀을 저장한다.
+    public const string PartyCommand = "파티", SaveCommand = "저장";
+    private Dictionary<string, PokemonSelection[]> parties = PartyStore.Load();
+
+    // "파티 1" → "1", "파티" → "", 다른 명령이면 null
+    private static string? SlotOf(string input, string command)
+    {
+        string[] parts = input.Split((char[]?)null, 2, StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length > 0 && parts[0] == command ? (parts.Length > 1 ? parts[1].Trim() : "") : null;
+    }
+
+    // 팀 선택 화면에 보일 저장한 파티 한 줄. 예: 1 리자몽·후파·피카츄 │ 2 비어 있음 │ ...
+    private string PartyLine() => string.Join(" │ ", PartyStore.Slots.Select(slot => $"{slot} " +
+        (parties.TryGetValue(slot, out var saved)
+            ? string.Join("·", saved.Select(member => catalog?.Pokemon.FirstOrDefault(entry => entry.PokemonId == member.PokemonId)?.Name ?? "?"))
+            : "비어 있음")));
+
+    private async Task LoadPartyAsync(string slot, StreamWriter writer)
+    {
+        if (slot == "")
         {
-            await writer.WriteLineAsync("SELECT_TEAM " + JsonSerializer.Serialize(team));
-            submitted = true;
+            Notification = $"불러올 파티 칸을 함께 입력하세요. 예: {PartyCommand} 1, {PartyCommand} {PartyStore.RecentSlot}";
+            return;
+        }
+        if (!parties.TryGetValue(slot, out var saved))
+        {
+            Notification = $"파티 {slot} 칸이 비어 있습니다.";
+            return;
+        }
+        // 서버가 다시 검증하지만, 지금 고를 수 없는 포켓몬·기술이 들어 있으면 미리 알려 준다.
+        var entries = saved.Select(member => catalog!.Pokemon.FirstOrDefault(entry => entry.PokemonId == member.PokemonId)).ToArray();
+        bool valid = saved.Length == TeamSize && entries.All(entry => entry != null) &&
+            entries.Select(entry => entry!.SpeciesId).Distinct().Count() == TeamSize &&
+            saved.Zip(entries).All(pair => pair.First.MoveIds.Distinct().Count() == pair.First.MoveIds.Length &&
+                pair.First.MoveIds.Length == PokemonSelection.RequiredMoveCount(pair.Second!.LearnableMoveIds.Length) &&
+                pair.First.MoveIds.All(pair.Second.LearnableMoveIds.Contains));
+        if (!valid)
+        {
+            Notification = $"파티 {slot}에 지금 고를 수 없는 포켓몬이나 기술이 있어 불러오지 못했습니다.";
+            return;
+        }
+        pickedPokemon.Clear();
+        pickedPokemon.AddRange(entries!);
+        team.Clear();
+        team.AddRange(saved);
+        selectedMoves.Clear();
+        ResetMoveList();
+        await SubmitTeamAsync(writer);
+    }
+
+    private void SaveParty(string slot)
+    {
+        if (slot is not ("1" or "2" or "3"))
+            Notification = $"저장할 칸 번호(1~3)를 함께 입력하세요. 예: {SaveCommand} 1";
+        else if (team.Count != TeamSize)
+            Notification = "저장할 팀이 없습니다.";
+        else if (PartyStore.Save(slot, team) is string error)
+            Notification = error;
+        else
+        {
+            parties = PartyStore.Load();
+            SetServerMessage($"이 팀을 파티 {slot}에 저장했습니다. 다음 팀 선택에서 '{PartyCommand} {slot}'로 불러옵니다.", NoticeTone.Success);
         }
     }
 
@@ -1010,6 +1087,11 @@ sealed class InGameState : ClientState
     // 결과 화면: 1. 재도전 2. 나가기
     private async Task HandleResultInput(string input, StreamWriter writer)
     {
+        if (SlotOf(input, SaveCommand) is string slot)
+        {
+            SaveParty(slot);
+            return;
+        }
         switch (input)
         {
             case "1":
@@ -1019,7 +1101,7 @@ sealed class InGameState : ClientState
                 await writer.WriteLineAsync("LEAVE");
                 break;
             default:
-                Notification = "1. 재도전 2. 나가기 중에서 선택하세요.";
+                Notification = $"1. 재도전 2. 나가기 중에서 선택하세요. ({SaveCommand} 1~3: 이번 팀 저장)";
                 break;
         }
     }

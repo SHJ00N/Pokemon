@@ -14,6 +14,7 @@ sealed class NicknameState : ClientState
     {
         if (message.StartsWith("NAME_ACCEPTED "))
         {
+            PartyStore.Nickname = message[14..];   // 파티는 닉네임별로 저장한다.
             SetServerMessage($"{message[14..]}님, 환영합니다!", NoticeTone.Success);
             return ChangeState(new LobbyState());
         }
