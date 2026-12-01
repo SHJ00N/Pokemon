@@ -133,9 +133,11 @@ sealed class InGameState : ClientState
     {
         long receivedAt = Environment.TickCount64;
         // 뒤따르는 HP·교체·승패를 먼저 표시하면 공격 연출이 중간에 사라지므로 순서대로 보관한다.
+        // 결과 화면 안내(상대 퇴장·재도전 신청)도 BATTLE_END보다 먼저 적용되면 BATTLE_END가 지우므로 같은 줄에 세운다.
         if (battle != null &&
             (message.StartsWith("BATTLE_") ||
-             message is "CHOOSE_ACTION" or "CHOOSE_SWITCH" or "CHOOSE_SWITCH_MIDTURN" or "WAIT_SWITCH" or "LOCKED"))
+             message is "CHOOSE_ACTION" or "CHOOSE_SWITCH" or "CHOOSE_SWITCH_MIDTURN" or "WAIT_SWITCH" or "LOCKED"
+                 or "PLAYER_LEFT" or "PLAYER_REMATCH"))
         {
             bool startsAnimation = message.StartsWith("BATTLE_EFFECT ") || message.StartsWith("BATTLE_STATUS ") ||
                 message.StartsWith("BATTLE_STAT ") || message.StartsWith("BATTLE_BUFF ") || message.StartsWith("BATTLE_HEAL ") ||
@@ -376,6 +378,8 @@ sealed class InGameState : ClientState
 
         if (result != null)
             await HandleResultInput(input, writer);
+        else if (battle == null && input == LeaveCommand)
+            await writer.WriteLineAsync("LEAVE");   // 팀 선택 중(팀을 낸 뒤 포함)에도 방에서 나갈 수 있다.
         else if (RemainingSeconds == 0)
             Notification = "제한시간이 지났습니다. 서버의 판정을 기다립니다.";
         else if (battle != null)
@@ -383,7 +387,9 @@ sealed class InGameState : ClientState
         else if (catalog == null)
             Notification = "서버에서 포켓몬 목록을 받는 중입니다.";
         else if (submitted)
-            Notification = "상대방의 선택을 기다리는 중입니다.";
+            Notification = $"상대방의 선택을 기다리는 중입니다. 나가려면 {LeaveCommand}를 입력하세요.";
+        else if (input == UndoCommand)
+            UndoSelection();
         else if (MoveTarget is not PokemonCatalogEntry target)
             HandlePokemonSelection(input, catalog.Pokemon);
         else if (!int.TryParse(input, out int id))
@@ -412,6 +418,35 @@ sealed class InGameState : ClientState
                 await CompleteMoveSelectionAsync(target, writer);
         }
         return true;
+    }
+
+    // 팀 선택 화면의 명령. 포켓몬·기술 번호와 겹치지 않게 글자로 입력한다.
+    public const string UndoCommand = "취소", LeaveCommand = "나가기";
+
+    // 마지막 선택 하나를 되돌린다. 기술 → 이전 포켓몬의 기술 전체 → 고른 포켓몬 순서로 거슬러 올라간다.
+    // 팀을 서버에 낸 뒤에는 되돌릴 수 없다.
+    private void UndoSelection()
+    {
+        if (selectedMoves.Count > 0)
+        {
+            int moveId = selectedMoves[^1];
+            selectedMoves.RemoveAt(selectedMoves.Count - 1);
+            Notification = $"{catalog!.Moves.First(move => move.MoveId == moveId).Name} 선택을 취소했습니다.";
+        }
+        else if (team.Count > 0)
+        {
+            // 기술 선택을 마친 포켓몬으로 돌아가면 그 포켓몬의 기술을 처음부터 다시 고른다.
+            team.RemoveAt(team.Count - 1);
+            Notification = $"{InGameRenderer.DisplayName(pickedPokemon[team.Count])}의 기술을 다시 고릅니다.";
+        }
+        else if (pickedPokemon.Count > 0)
+        {
+            PokemonCatalogEntry removed = pickedPokemon[^1];
+            pickedPokemon.RemoveAt(pickedPokemon.Count - 1);
+            Notification = $"{InGameRenderer.DisplayName(removed)}{TextRenderer.Josa(removed.FormName ?? removed.Name, "을", "를")} 팀에서 뺐습니다.";
+        }
+        else
+            Notification = "되돌릴 선택이 없습니다.";
     }
 
     private bool MatchesPokemonFilters(PokemonCatalogEntry pokemon) =>
