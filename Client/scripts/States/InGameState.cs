@@ -143,12 +143,12 @@ sealed class InGameState : ClientState
         var view = (Catalog: catalog, Names: pickedPokemon.Select(InGameRenderer.DisplayName).ToArray(),
             PokemonList: pokemonList, MoveList: moveList,
             Target: target, Moves: selectedMoves.ToArray(), Submitted: submitted, Battle: DisplayBattle(),
-            Notice: ColoredNotification, Log: battleLog.ToArray(), Prompt: GetPrompt(),
+            Notice: ColoredNotification, Log: battleLog.ToArray(), LogSides: logSides.ToArray(), Prompt: GetPrompt(),
             Command: command, OpponentFainted: OpponentFainted, Preview: PreviewScreen(), Parties: PartyLine(),
             Result: result, Summary: summary, Seconds: shownSeconds);
         ConsoleRenderThreads.Information(() => InGameRenderer.Draw(
             view.Catalog, view.PokemonList, view.MoveList, view.Names, view.Target, view.Moves, view.Submitted, view.Battle, view.Notice,
-            view.Log, view.Prompt, view.Command, view.OpponentFainted, view.Preview, view.Parties, view.Result, view.Summary, view.Seconds));
+            view.Log, view.LogSides, view.Prompt, view.Command, view.OpponentFainted, view.Preview, view.Parties, view.Result, view.Summary, view.Seconds));
         if (battle != null && result == null && !showingHistory)
             QueueBattleFrame(battle, Environment.TickCount64);
     }
@@ -1117,15 +1117,21 @@ sealed class InGameState : ClientState
 
     // 화면에는 최근 기록 몇 줄만 표시한다.
     // 기록은 전투가 끝날 때까지 모두 남긴다. 기록 창은 최근 몇 줄만, '기록' 명령은 전체를 턴별로 보여 준다.
+    // 우리 편·상대 편 색은 줄이 들어온 순간의 우리 포켓몬 이름으로 나눈다.
     private void AddLog(string line)
     {
+        if (battle != null)
+            ourNames.UnionWith(battle.Team.Select(member => member.Pokemon.Name));
         battleLog.Add(line);
         logTurns.Add(turnCount);
+        logSides.Add(BattleLogColor.SideOf(line, ourNames));
     }
 
     // ---------- 전체 기록 보기 ----------
     public const string HistoryCommand = "기록";
     private readonly List<int> logTurns = new();   // battleLog 각 줄이 나온 턴 (0이면 첫 턴 전)
+    private readonly List<bool?> logSides = new(); // battleLog 각 줄이 우리 편(true)·상대 편(false)·그 밖(null) 이야기인지
+    private readonly HashSet<string> ourNames = new();   // 지금까지 우리 편으로 나온 포켓몬 이름 (메가진화 전 이름도 남긴다)
     private bool showingHistory;
     private int historyPage;
 
@@ -1141,7 +1147,7 @@ sealed class InGameState : ClientState
                 shownTurn = logTurns[index];
                 lines.Add(shownTurn == 0 ? "── 전투 시작 ──" : $"── {shownTurn}턴 ──");
             }
-            lines.Add(battleLog[index]);
+            lines.Add(BattleLogColor.Paint(battleLog[index], logSides[index]));
         }
         return lines;
     }

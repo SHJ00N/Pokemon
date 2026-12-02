@@ -51,14 +51,14 @@ static class InGameRenderer
     public static void Draw(PokemonCatalogResponse? catalog,
         PokemonListView? pokemonList, MoveListView? moveList, IReadOnlyList<string> teamNames,
         PokemonCatalogEntry? selectedPokemon, IReadOnlyList<int> selectedMoves, bool submitted,
-        BattleView? battle, string? notification, IReadOnlyList<string> battleLog, string prompt,
+        BattleView? battle, string? notification, IReadOnlyList<string> battleLog, IReadOnlyList<bool?> logSides, string prompt,
         BattlePanelRenderer.Command? command, int opponentFainted, PreviewView? preview, string parties,
         string? result, ResultSummary? summary, int? timerSeconds)
     {
         timerColumn = null;
         if (battle != null && result == null && command != null)
         {
-            DrawBattle(battle, notification, battleLog, prompt, command, opponentFainted, timerSeconds);
+            DrawBattle(battle, notification, battleLog, logSides, prompt, command, opponentFainted, timerSeconds);
             return;
         }
         TextRenderer.Clear();
@@ -82,7 +82,7 @@ static class InGameRenderer
         {
             TextRenderer.WriteLine("선택한 팀: " + string.Join(" / ", teamNames));
             TextRenderer.WriteLine("상대방의 선택을 기다립니다.");
-            TextRenderer.WriteLine($"{InGameState.LeaveCommand}: 방에서 나가기");
+            TextRenderer.WriteLine($"{Label(InGameState.LeaveCommand)}: 방에서 나가기");
             TextRenderer.WriteLine(SaveHint);
         }
         else if (selectedPokemon == null)
@@ -93,11 +93,11 @@ static class InGameRenderer
                 TextRenderer.WriteLine("선택한 팀: " + string.Join(" / ", teamNames));
             string generation = pokemonList.Generation is int value ? $"{value}세대" : "전체";
             string mega = pokemonList.MegaOnly ? "가능한 포켓몬만" : "전체";
-            TextRenderer.WriteLine($"필터  세대: {generation} / 타입: {pokemonList.Type ?? "전체"} / 메가진화: {mega}" +
+            TextRenderer.WriteLine($"{Label("필터")}  세대: {generation} / 타입: {pokemonList.Type ?? "전체"} / 메가진화: {mega}" +
                 $" / 검색: {pokemonList.Search ?? "없음"}");
-            TextRenderer.WriteLine("필터 예: 세대 3 / 타입 물 / 메가진화 / 검색 리자 (끄기: 세대 0, 검색 0 처럼 0)");
-            TextRenderer.WriteLine($"쪽 넘기기: {InGameState.NextPageCommand} / {InGameState.PreviousPageCommand}    {SelectionCommands}");
-            TextRenderer.WriteLine(TextRenderer.FitToWidth($"저장한 파티 ({InGameState.PartyCommand} 1로 불러와 바로 내기)  {parties}",
+            TextRenderer.WriteLine($"{Label("필터 예")}: 세대 3 / 타입 물 / 메가진화 / 검색 리자 (끄기: 세대 0, 검색 0 처럼 0)");
+            TextRenderer.WriteLine($"{Label("쪽 넘기기")}: {InGameState.NextPageCommand} / {InGameState.PreviousPageCommand}    {SelectionCommands}");
+            TextRenderer.WriteLine(TextRenderer.FitToWidth($"{Label("저장한 파티")} ({InGameState.PartyCommand} 1로 불러와 바로 내기)  {parties}",
                 Math.Max(20, Console.WindowWidth - 1)));
             TextRenderer.WriteLine($"{teamNames.Count + 1}번째 포켓몬의 번호나 이름을 입력하세요. 이름 일부만 입력하면 검색합니다.");
         }
@@ -112,7 +112,7 @@ static class InGameRenderer
             bool chooseAll = requiredMoves < PokemonSelection.MaxMoves;
             TextRenderer.WriteLine(chooseAll ? "0. 배울 수 있는 기술 모두 선택 후 확정"
                 : $"0. 기술 {requiredMoves}개 무작위 선택 후 확정 (현재 선택한 기술을 대체)");
-            TextRenderer.WriteLine($"쪽 넘기기: {InGameState.NextPageCommand} / {InGameState.PreviousPageCommand}    검색: 기술 이름 일부나 타입 (끄기: 검색 0)");
+            TextRenderer.WriteLine($"{Label("쪽 넘기기")}: {InGameState.NextPageCommand} / {InGameState.PreviousPageCommand}    {Label("검색")}: 기술 이름 일부나 타입 (끄기: 검색 0)");
             TextRenderer.WriteLine(SelectionCommands);
             // 팀에 같은 종이 없으므로 이름으로 몇 번째인지 찾는다.
             int order = teamNames.ToList().IndexOf(DisplayName(selectedPokemon)) + 1;
@@ -209,7 +209,19 @@ static class InGameRenderer
     }
 
     private static readonly string SelectionCommands =
-        $"{InGameState.UndoCommand}: 마지막 선택 되돌리기 / {InGameState.LeaveCommand}: 방에서 나가기";
+        $"{Label(InGameState.UndoCommand)}: 마지막 선택 되돌리기 / {Label(InGameState.LeaveCommand)}: 방에서 나가기";
+
+    // 안내 줄의 항목 이름(필터, 쪽 넘기기, 저장한 파티, 취소, 나가기 등)만 이 색으로 칠한다.
+    private const string LabelColor = "#5FD7FF";
+    private static string Label(string text) => TypeColorRenderer.Colorize(text, LabelColor);
+
+    // 기술 분류 색: 물리(공격으로 계산) 주황, 특수(특공으로 계산) 파랑, 변화 회색
+    private static string CategoryColor(string? category) => category switch
+    {
+        "물리" => "#FF9F5A",
+        "특수" => "#6FA8FF",
+        _ => "#A0A0A0"
+    };
 
     // 기술 선택 화면에서 지금 기술을 고르는 포켓몬 이름 색
     private const string SelectedPokemonColor = "#FFD43B";
@@ -235,12 +247,13 @@ static class InGameRenderer
             TextRenderer.Write(TextRenderer.FitToWidth(move.Type.Name, 6));
             TextRenderer.WriteLine($" {(chosen ? TypeColorRenderer.Colorize(name, SelectedPokemonColor) : name)} " +
                 $"{move.Power?.ToString() ?? "-",4} {move.Accuracy?.ToString() ?? "-",6} {move.MaxPp?.ToString() ?? "-",4}" +
-                $"  {TextRenderer.FitToWidth(move.Category ?? "-", 4)}" + (chosen ? "  ← 선택함" : ""));
+                $"  {TypeColorRenderer.Colorize(TextRenderer.FitToWidth(move.Category ?? "-", 4), CategoryColor(move.Category))}" +
+                (chosen ? "  ← 선택함" : ""));
         }
     }
 
     private static void DrawBattle(BattleView battle, string? notification, IReadOnlyList<string> battleLog,
-        string prompt, BattlePanelRenderer.Command command, int opponentFainted, int? timerSeconds)
+        IReadOnlyList<bool?> logSides, string prompt, BattlePanelRenderer.Command command, int opponentFainted, int? timerSeconds)
     {
         int width = Console.BufferWidth;
         int height = Console.BufferHeight;
@@ -261,7 +274,7 @@ static class InGameRenderer
         string top = GetSizeHint(width, height) ?? string.Join("  ", battle.FieldEffects ?? []);
         TextRenderer.At(2, 0, TextRenderer.FitToWidth(top, width - 4));
         DrawInfoBoxes(battle, layout, opponentFainted);
-        BattlePanelRenderer.Draw(BattlePanelRenderer.LogWindow(battleLog, layout.LogWidth), layout.LogX, layout.BottomY);
+        BattlePanelRenderer.Draw(BattlePanelRenderer.LogWindow(battleLog, logSides, layout.LogWidth), layout.LogX, layout.BottomY);
         BattlePanelRenderer.Draw(BattlePanelRenderer.CommandWindow(battle, command, layout.CommandWidth), layout.CommandX, layout.BottomY);
         if (notification != null)
             TextRenderer.At(2, layout.NoticeY, TextRenderer.FitToWidth(notification, width - 4));

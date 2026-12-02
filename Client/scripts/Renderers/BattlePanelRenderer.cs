@@ -60,12 +60,18 @@ static class BattlePanelRenderer
 
     // 기록 창: 최근 기록 몇 줄. 가장 최근 줄이 맨 아래에 오고, 그 전 줄들은 흐리게 보인다.
     private const string OlderLogColor = "#8A939B";
-    public static string[] LogWindow(IReadOnlyList<string> log, int width)
+    // sides: 기록 줄마다 우리 편(true)·상대 편(false)·그 밖(null). 최근 줄은 밝게, 지난 줄은 어둡게 칠한다.
+    public static string[] LogWindow(IReadOnlyList<string> log, IReadOnlyList<bool?> sides, int width)
     {
         int rows = BattleLayout.WindowHeight - 2;
-        var recent = log.Skip(Math.Max(0, log.Count - rows)).ToList();
-        var lines = recent.Select((line, index) => index == recent.Count - 1 ? line
-            : TypeColorRenderer.Colorize(TextRenderer.FitToWidth(line, width - 4), OlderLogColor)).ToList();
+        int skip = Math.Max(0, log.Count - rows);
+        var lines = log.Skip(skip).Select((line, index) =>
+        {
+            bool latest = skip + index == log.Count - 1;
+            bool? mine = skip + index < sides.Count ? sides[skip + index] : null;
+            return BattleLogColor.Paint(latest ? line : TextRenderer.FitToWidth(line, width - 4), mine,
+                older: !latest, neutralColor: latest ? null : OlderLogColor);
+        }).ToList();
         while (lines.Count < rows) lines.Insert(0, "");
         return Box(lines, $"기록 ({InGameState.HistoryCommand}: 전체 보기)", width);
     }
