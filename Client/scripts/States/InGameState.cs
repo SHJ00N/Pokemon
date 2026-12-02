@@ -172,26 +172,6 @@ sealed class InGameState : ClientState
     // ---------- HP 막대 줄어드는 연출 ----------
     // HP가 바뀌면 막대가 한 번에 떨어지지 않고 HpTweenMilliseconds 동안 줄어든다(늘어날 때도 같다).
     // 같은 포켓몬일 때만 이어서 줄이고, 교체로 포켓몬이 바뀌면 바로 새 HP를 보인다.
-    private const int HpTweenMilliseconds = 600;
-    private sealed class HpTween
-    {
-        public int Key = int.MinValue;
-        public double From, To;
-        public long Start;
-        public int Value(long now)
-        {
-            double t = Math.Clamp((now - Start) / (double)HpTweenMilliseconds, 0, 1);
-            double eased = 1 - (1 - t) * (1 - t);
-            return (int)Math.Round(From + (To - From) * eased);
-        }
-        public bool Running(long now) => now - Start < HpTweenMilliseconds && From != To;
-        public void SetTarget(int key, int hp, long now)
-        {
-            if (key != Key) { Key = key; From = To = hp; Start = now; return; }
-            if (hp == (int)To) return;
-            From = Value(now); To = hp; Start = now;
-        }
-    }
     private readonly HpTween playerHp = new(), opponentHp = new();
     private (int Player, int Opponent)? drawnHp;
 
@@ -259,7 +239,7 @@ sealed class InGameState : ClientState
     {
         // 2:2 AI 대전: 첫 화면 정보를 받으면 2:2 전투 화면으로 바뀐다 (Client/scripts/Double).
         if (message.StartsWith("DOUBLE_STATE ") && catalog != null)
-            return ChangeState(new DoubleBattleState(catalog, message[13..]));
+            return new DoubleBattleState(catalog, message[13..]);
         if (message.StartsWith("POKEMON_CATALOG "))
         {
             catalog = CatalogCodec.Decode(message[16..]);   // Base64 → Brotli 압축 풀기 → JSON
@@ -473,9 +453,7 @@ sealed class InGameState : ClientState
 
     private void QueueBattleFrame(BattleView view, long now)
     {
-        BattleAnimationFrame frame = animations.CaptureFrame(now,
-            playerAlive: view.Team[view.Active].Pokemon.CurrentHp > 0,
-            opponentAlive: view.Opponent.CurrentHp > 0);
+        BattleAnimationFrame frame = animations.CaptureFrame(now);
         ConsoleRenderThreads.Sprites(() => InGameRenderer.DrawBattleFrame(view, frame, now));
     }
 
@@ -1136,21 +1114,7 @@ sealed class InGameState : ClientState
     private int historyPage;
 
     // 턴이 바뀌는 곳에 구분선을 넣은 전체 기록
-    private List<string> HistoryLines()
-    {
-        var lines = new List<string>();
-        int shownTurn = -1;
-        for (int index = 0; index < battleLog.Count; index++)
-        {
-            if (logTurns[index] != shownTurn)
-            {
-                shownTurn = logTurns[index];
-                lines.Add(shownTurn == 0 ? "── 전투 시작 ──" : $"── {shownTurn}턴 ──");
-            }
-            lines.Add(BattleLogColor.Paint(battleLog[index], logSides[index]));
-        }
-        return lines;
-    }
+    private List<string> HistoryLines() => BattleLogColor.HistoryLines(battleLog, logSides, logTurns);
 
     private void HandleHistoryInput(string input)
     {

@@ -107,6 +107,8 @@ sealed partial class Battle
     {
         BattleSlot[] slots = ActiveSlots.ToArray();
         TurnNumber++;
+        if (IsDouble)
+            Send(HostSide, $"DOUBLE_TURN {TurnNumber}");
         LastMoveIdThisTurn = 0;
         foreach (BattleSide team in new[] { HostSide, GuestSide })
         {

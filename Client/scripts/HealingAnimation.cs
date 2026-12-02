@@ -8,27 +8,20 @@ sealed class HealingAnimation
     private const int PlaybackDisplayMilliseconds = 1500;
     private const int FrameCount = 24;
 
-    public readonly record struct Frame(bool OnPlayer, int ImageIndex);
-
     private enum Phase { Idle, Waiting, Showing, Clearing }
     private Phase phase;
     private long startedAt;
     private int displayMilliseconds;
-    private bool onPlayer;
 
     public bool IsBusy => phase != Phase.Idle;
 
-    public void Start(bool onPlayer)
-    {
-        this.onPlayer = onPlayer;
-        phase = Phase.Waiting;
-    }
+    public void Start() => phase = Phase.Waiting;
 
-    public Frame? CaptureFrame(long now)
+    public int? CaptureFrame(long now)
     {
         if (phase != Phase.Showing) return null;
         long elapsed = Math.Clamp(now - startedAt, 0, displayMilliseconds - 1);
-        return new Frame(onPlayer, (int)(elapsed * FrameCount / displayMilliseconds));
+        return (int)(elapsed * FrameCount / displayMilliseconds);
     }
 
     public void Update(long now, SoundPlaybackState playback)

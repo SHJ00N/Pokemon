@@ -1,3 +1,5 @@
+using Pokemon.Protocol;
+
 namespace Client;
 
 // 타격 프레임에 명중음을 재생하고 피격 깜빡임을 함께 시작한다.
@@ -12,22 +14,21 @@ sealed class BattleAnimation
     // 타입 ID 순서대로 각 원본의 타격 프레임을 가리킨다(0부터 시작).
     private static readonly int[] ImpactFrames = [13, 12, 18, 13, 14, 13, 12, 17, 12, 13, 16, 16, 10, 15, 13, 16, 15, 14];
 
-    public readonly record struct Frame(int TypeId, bool FromPlayer, int ImageIndex);
+    public readonly record struct Frame(int TypeId, BattlePosition Source, BattlePosition Target, int ImageIndex);
 
-    private readonly Queue<(int TypeId, bool FromPlayer, double Effectiveness)> queue = new();
-    private (int TypeId, bool FromPlayer, double Effectiveness)? current;
+    private readonly Queue<(int TypeId, BattlePosition Source, BattlePosition Target, double Effectiveness)> queue = new();
+    private (int TypeId, BattlePosition Source, BattlePosition Target, double Effectiveness)? current;
     private long startedAt;
     private long elapsed;
     private bool hitStarted;
 
     public bool IsBusy => current != null || queue.Count > 0;
     public Frame? CurrentFrame => current is { } attack && elapsed < EffectMilliseconds
-        ? new Frame(attack.TypeId, attack.FromPlayer, GetImageIndex(attack.TypeId)) : null;
+        ? new Frame(attack.TypeId, attack.Source, attack.Target, GetImageIndex(attack.TypeId)) : null;
     private bool FlashOn => current != null && elapsed >= ImpactMilliseconds &&
         elapsed < ImpactMilliseconds + HitMilliseconds &&
         (elapsed - ImpactMilliseconds) / FlashIntervalMilliseconds % 2 == 0;
-    public bool FlashPlayer => current is { FromPlayer: false } && FlashOn;
-    public bool FlashOpponent => current is { FromPlayer: true } && FlashOn;
+    public BattlePosition FlashTarget => FlashOn ? current!.Value.Target : BattlePosition.None;
 
     private int GetImageIndex(int typeId)
     {
@@ -38,8 +39,8 @@ sealed class BattleAnimation
                 (EffectMilliseconds - ImpactMilliseconds));
     }
 
-    public void Enqueue(int typeId, bool fromPlayer, double effectiveness = 1) =>
-        queue.Enqueue((typeId, fromPlayer, effectiveness));
+    public void Enqueue(int typeId, BattlePosition source, BattlePosition target, double effectiveness) =>
+        queue.Enqueue((typeId, source, target, effectiveness));
 
     // 한 번의 타격당 한 번만 명중음에 사용할 상성 배율을 반환한다.
     public double? Update(long now)

@@ -124,7 +124,7 @@ partial class Battle
     }
 
     // 숨은 상대를 노렸다가 빗나감
-    private void LogMissHidden(BattleSlot attacker, PokemonMoveInfo move)
+    private void LogMissHidden(BattleSlot attacker, BattleSlot defender, PokemonMoveInfo move)
     {
         string head = $"{attacker.Current.Info.Name}의 {move.Name}!";
         if (move.Category == "변화")
@@ -133,7 +133,7 @@ partial class Battle
             LogBoth(attacker, "하지만 빗나갔다!");
             return;
         }
-        SendMoveEffect(attacker, move, 0);
+        SendMoveEffect(attacker, defender, move, 0);
         LogPokemon(attacker, head + " 공격이 빗나갔다!");
     }
 
@@ -258,7 +258,9 @@ partial class Battle
             BattleSlot userSide = DefaultTarget(side);
             var result = CalculateDamage(userSide, side, move, user: user);
             bool hit = result.Hit && result.Effectiveness > 0;
-            SendMoveEffect(userSide, move, hit ? result.Effectiveness : 0);
+            BattleSlot visualSource = !IsDouble ? userSide : AllSlots.FirstOrDefault(slot =>
+                !slot.Vacant && slot.Current.Hp > 0 && ReferenceEquals(slot.Current, user)) ?? side;
+            SendMoveEffect(visualSource, side, move, hit ? result.Effectiveness : 0);
             string text = $"{WithJosa(target.Info.Name, "은", "는")} {move.Name} 공격을 받았다!";
             if (!result.Hit)
                 text = $"{move.Name} 공격은 {target.Info.Name}에게 빗나갔다!";

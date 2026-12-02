@@ -29,8 +29,8 @@ static class AttackImageRenderer
         int typeId, int centerX, int centerY, bool flip, int width, int top, int bottom) =>
         GetCells(Load("type_scripts", $"{typeId:D2}_attack_image.txt"), centerX, centerY, flip, width, top, bottom);
 
-    internal static void DrawAttackFrame(BattleAnimation.Frame frame, (int X, int Y) player, (int X, int Y) opponent,
-        int width, int top, int bottom, BattleSpriteBuffer buffer)
+    internal static void DrawAttackFrame(BattleAnimation.Frame frame, (int X, int Y) source, (int X, int Y) target,
+        int width, int top, int bottom, BattleSpriteBuffer buffer, int? groundY = null)
     {
         if (width < 3 || bottom <= top) return;
         // 타입별 파일은 28줄짜리 프레임을 순서대로 이어 붙인 ANSI 이미지다.
@@ -38,10 +38,9 @@ static class AttackImageRenderer
         int firstRow = frame.ImageIndex * AttackFrameRows;
         if (firstRow < 0 || clip.Length < firstRow + AttackFrameRows) return;
 
-        var source = frame.FromPlayer ? player : opponent;
-        var target = frame.FromPlayer ? opponent : player;
-        int direction = frame.FromPlayer ? 1 : -1;
-        double horizontalScale = Math.Max(0.5,
+        int direction = groundY != null && source.X != target.X
+            ? Math.Sign(target.X - source.X) : frame.Source.IsFriendly() ? 1 : -1;
+        double horizontalScale = Math.Max(groundY == null ? 0.5 : 0.12,
             (target.X - source.X) * direction / (2.0 * (AttackTargetPixel - AttackSourcePixel)));
         double verticalScale = Math.Min(1, (bottom - top) / (double)AttackFrameRows);
         // 지면·낙뢰 연출은 공통 발밑 높이에, 나머지는 두 포켓몬의 몸통 높이에 맞춘다.
@@ -55,7 +54,7 @@ static class AttackImageRenderer
             if (x < -1 || x >= width - 1) continue;
             int artX = Math.Clamp(AttackTargetPixel + (int)Math.Round(pixel / horizontalScale), 0, AttackFramePixels - 1);
             double progress = Math.Clamp((double)(artX - AttackSourcePixel) / (AttackTargetPixel - AttackSourcePixel), 0, 1);
-            int anchorY = groundAligned ? bottom - 1 : (int)Math.Round(source.Y + (target.Y - source.Y) * progress);
+            int anchorY = groundAligned ? groundY ?? bottom - 1 : (int)Math.Round(source.Y + (target.Y - source.Y) * progress);
             for (int y = top; y < bottom; y++)
             {
                 int artY = anchorRow + (int)Math.Round((y - anchorY) / verticalScale);
@@ -64,7 +63,7 @@ static class AttackImageRenderer
                 for (int half = 0; half < 2; half++)
                 {
                     int column = x + half;
-                    int artColumn = artX * 2 + (frame.FromPlayer ? half : 1 - half);
+                    int artColumn = artX * 2 + (direction > 0 ? half : 1 - half);
                     if (column < 0 || column >= width - 1 || artColumn >= row.Length) continue;
                     var cell = row[artColumn];
                     buffer.SetPixel(column, y, cell.Ansi, cell.Character);
@@ -88,9 +87,9 @@ static class AttackImageRenderer
             width, top, bottom, maxRows);
 
     internal static IEnumerable<(int X, int Y, string Ansi, char Character)> GetMegaEvolutionCells(
-        int imageIndex, int centerX, int centerY, bool flip, int width, int top, int bottom) =>
+        int imageIndex, int centerX, int centerY, bool flip, int width, int top, int bottom, int? maxColumns = null) =>
         GetCells(Load("effect_scripts", $"mega_evolution_{imageIndex:D2}.txt"), centerX, centerY, flip,
-            width, top, bottom, maxColumns: Math.Max(2, width / 2 - 4));
+            width, top, bottom, maxColumns: Math.Max(2, maxColumns ?? width / 2 - 4));
 
     internal static IEnumerable<(int X, int Y, string Ansi, char Character)> GetResultCells(
         string result, int width, int top, int bottom)

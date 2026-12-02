@@ -21,16 +21,30 @@ partial class Battle
                 string[] moveTargets = mine.Current.Moves
                     .Select(move => data.MoveMetaById.GetValueOrDefault(move.Move.Id)?.Target ?? "selected-pokemon").ToArray();
                 MegaFormView[] megaForms = GetMegaForms(mine).Select(form => new MegaFormView(form.Id, form.Name)).ToArray();
-                string prefix = megaEvolved == null ? "DOUBLE_STATE "
-                    : megaEvolved.Side == side ? "DOUBLE_MEGA SELF " : "DOUBLE_MEGA OPPONENT ";
+                string prefix = megaEvolved == null ? "DOUBLE_STATE " : $"DOUBLE_MEGA {PositionFor(mine, megaEvolved)} ";
                 Send(mine.Owner, prefix + JsonSerializer.Serialize(new DoubleBattleView(team, mine.Index, myActive,
                     side.Slots.Select(SlotView).ToArray(), foes.Slots.Select(SlotView).ToArray(), GetFieldEffects(), moveTargets,
-                    megaForms.Length > 0, Weather, Terrain, megaForms, GetSideEffects(side), GetSideEffects(foes))));
+                    megaForms.Length > 0, Weather, Terrain, megaForms, GetSideEffects(side), GetSideEffects(foes), TurnNumber)));
             }
         }
     }
 
     // 빈 자리는 포켓몬 없이 주인만 보낸다.
     private DoubleSlotView SlotView(BattleSlot slot) =>
-        new(slot.Vacant ? null : GetPokemon(slot.Current), slot.Owner.Session?.Nickname ?? "AI");
+        new(slot.Vacant ? null : GetPokemon(slot.Current), slot.Owner.Session?.Nickname ?? "AI", slot.Active,
+            slot.Owner.TeamIndices.Count, slot.Owner.TeamIndices.Count(index => slot.Side.Team[index].Hp == 0));
+
+    private static BattlePosition PositionFor(BattleSlot viewer, BattleSlot target) => viewer.Side == target.Side
+        ? (viewer == target ? BattlePosition.Player : BattlePosition.Ally)
+        : (target.Index == 0 ? BattlePosition.OpponentLeft : BattlePosition.OpponentRight);
+
+    private void SendDoubleEffect(string prefix, BattleSlot target, BattleSlot? source = null, double effectiveness = 1)
+    {
+        foreach (BattleSlot viewer in AllSlots.Where(slot => slot.Owner.Session != null))
+        {
+            BattlePosition position = PositionFor(viewer, target);
+            Send(viewer.Owner, source == null ? $"{prefix} {position}" : FormattableString.Invariant(
+                $"{prefix} {PositionFor(viewer, source)} {position} {effectiveness}"));
+        }
+    }
 }

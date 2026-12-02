@@ -42,15 +42,21 @@ public sealed record MegaFormView(int PokemonId, string Name);
 // 2:2 AI 대전 랭킹 한 줄 (RANKING): 닉네임과 최고 연승
 public sealed record RankingEntry(string Nickname, int BestStreak);
 
+// 각 플레이어 화면에서 연출이 향하는 자리.
+[Flags]
+public enum BattlePosition { None = 0, Player = 1, OpponentLeft = 2, Ally = 4, OpponentRight = 8 }
+
+// TeamIndex는 진영 내 포켓몬의 번호다. 같은 종으로 교체하거나 폼만 바뀌는 경우를 구분할 수 있다.
+public sealed record DoubleSlotView(PokemonView? Pokemon, string Owner, int TeamIndex = -1, int TeamSize = 0, int Fainted = 0);
+
 // 2:2 화면 정보 (DOUBLE_STATE). 받는 플레이어 기준이다.
 // Team: 내 포켓몬 3마리, MyActive: Team에서 지금 나와 있는 번호(내 포켓몬이 모두 쓰러졌으면 null),
 // MySlot: 우리 편에서 내 자리(0 방장, 1 참가자). Allies[0]·[1] = 방장·참가자 자리, Opponents[0]·[1] = 상대 왼쪽·오른쪽.
 // MoveTargets: 지금 나와 있는 내 포켓몬의 기술 순서대로 대상 종류(PokéAPI move_targets: selected-pokemon, all-opponents 등)
-public sealed record DoubleSlotView(PokemonView? Pokemon, string Owner);   // Owner: 닉네임 또는 "AI". 빈 자리는 Pokemon이 null
 public sealed record DoubleBattleView(TeamMemberView[] Team, int MySlot, int? MyActive,
     DoubleSlotView[] Allies, DoubleSlotView[] Opponents, string[] FieldEffects, string[] MoveTargets,
     bool CanMegaEvolve = false, string? Weather = null, string? Terrain = null, MegaFormView[]? MegaForms = null,
-    string[]? SideEffects = null, string[]? OpponentSideEffects = null);
+    string[]? SideEffects = null, string[]? OpponentSideEffects = null, int Turn = 0);
 public sealed record BattleView(TeamMemberView[] Team, int Active, PokemonView Opponent, string[] FieldEffects,
     bool CanMegaEvolve = false, string? Weather = null, string? Terrain = null, MegaFormView[]? MegaForms = null,
     string[]? SideEffects = null, string[]? OpponentSideEffects = null);

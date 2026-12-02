@@ -34,4 +34,20 @@ static class BattleLogColor
         false => TypeColorRenderer.Colorize(text, older ? OlderOpponent : Opponent),
         null => neutralColor == null ? text : TypeColorRenderer.Colorize(text, neutralColor)
     };
+
+    public static List<string> HistoryLines(IReadOnlyList<string> log, IReadOnlyList<bool?> sides, IReadOnlyList<int> turns)
+    {
+        var lines = new List<string>();
+        int shownTurn = -1;
+        for (int index = 0; index < log.Count; index++)
+        {
+            if (turns[index] != shownTurn)
+            {
+                shownTurn = turns[index];
+                lines.Add(shownTurn == 0 ? "── 전투 시작 ──" : $"── {shownTurn}턴 ──");
+            }
+            lines.Add(Paint(log[index], sides[index]));
+        }
+        return lines;
+    }
 }

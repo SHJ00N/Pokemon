@@ -1,3 +1,5 @@
+using Pokemon.Protocol;
+
 namespace Client;
 
 // 게임 상태·서버 메시지·콘솔 좌표를 모르는 연출 관리자. 상태마다 별도 인스턴스를 사용한다.
@@ -13,7 +15,9 @@ sealed class BattleAnimationManager
     private readonly StatusAnimation statusAnimation = new();
     private readonly HealingAnimation healingAnimation = new();
     private readonly MegaEvolutionAnimation megaEvolution = new();
-    private readonly FaintAnimation playerFaint = new(), opponentFaint = new();
+    private readonly Dictionary<BattlePosition, FaintAnimation> faints =
+        BattlePositions.SummonOrder.ToDictionary(position => position, _ => new FaintAnimation());
+    private BattlePosition overlayTarget;
     private readonly Queue<(Action Apply, bool StartsAnimation)> pending = new();
     private string? lastOverlaySound;
     private bool applyingStep;
@@ -30,7 +34,8 @@ sealed class BattleAnimationManager
     }
 
     private bool IsPlaying => switchResumeAt != null || replaceAfterWithdraw != null || withdrawAnimation.IsBusy || summonAnimation.IsBusy || animation.IsBusy || statusAnimation.IsBusy ||
-        healingAnimation.IsBusy || megaEvolution.IsBusy || playerFaint.IsBusy || opponentFaint.IsBusy;
+        healingAnimation.IsBusy || megaEvolution.IsBusy || IsFainting;
+    private bool IsFainting => faints.Values.Any(faint => faint.IsBusy);
     public bool IsBusy => IsPlaying || pending.Count > 0;
     public int PendingCount => pending.Count;
     public bool IsSummoning => summonAnimation.IsBusy;
@@ -56,29 +61,34 @@ sealed class BattleAnimationManager
         finally { applyingStep = previous; }
     }
 
-    public void StartSummon(bool onPlayer = true, bool onOpponent = true) => ExecuteOrQueue(() =>
+    public void StartSummon() => StartSummon(BattlePosition.Player | BattlePosition.OpponentLeft);
+
+    public void StartSummon(BattlePosition positions) => ExecuteOrQueue(() =>
     {
-        summonAnimation.Start(onPlayer, onOpponent);
+        summonAnimation.Start(positions);
         nextFrameAt = 0;
     }, startsAnimation: true);
 
     // 퇴장 중에는 이전 화면을 유지하고, 완전히 사라진 뒤 새 포켓몬 정보로 바꾼다.
     public void PlaySwitch(bool onPlayer, bool onOpponent, Action replace,
-        bool recallPlayer = true, bool recallOpponent = true)
+        bool recallPlayer = true, bool recallOpponent = true) => PlaySwitch(BattlePositions.Pair(onPlayer, onOpponent),
+            BattlePositions.Pair(onPlayer && recallPlayer, onOpponent && recallOpponent), replace);
+
+    public void PlaySwitch(BattlePosition arrive, BattlePosition recall, Action replace)
     {
         ArgumentNullException.ThrowIfNull(replace);
         ExecuteOrQueue(() =>
         {
-            if (!onPlayer && !onOpponent) { replace(); return; }
+            if (arrive == BattlePosition.None) { replace(); return; }
             switching = true;
             Action enter = () =>
             {
                 replace();
-                StartSummon(onPlayer, onOpponent);
+                StartSummon(arrive);
             };
-            if ((onPlayer && recallPlayer) || (onOpponent && recallOpponent))
+            if (recall != BattlePosition.None)
             {
-                withdrawAnimation.Start(onPlayer && recallPlayer, onOpponent && recallOpponent);
+                withdrawAnimation.Start(recall);
                 replaceAfterWithdraw = enter;
                 nextFrameAt = 0;
             }
@@ -87,48 +97,75 @@ sealed class BattleAnimationManager
         }, startsAnimation: true);
     }
 
-    public void PlayAttack(int typeId, bool fromPlayer, double effectiveness = 1) => ExecuteOrQueue(() =>
+    public void PlayAttack(int typeId, bool fromPlayer, double effectiveness = 1) =>
+        PlayAttack(typeId, BattlePositions.FromSide(fromPlayer), BattlePositions.FromSide(!fromPlayer), effectiveness);
+
+    public void PlayAttack(int typeId, BattlePosition source, BattlePosition target, double effectiveness) => ExecuteOrQueue(() =>
     {
-        animation.Enqueue(typeId, fromPlayer, effectiveness);
+        animation.Enqueue(typeId, source, target, effectiveness);
         nextFrameAt = 0;
     }, startsAnimation: true);
 
-    public void PlayStatus(string code, bool onPlayer) =>
-        ExecuteOrQueue(() => statusAnimation.Enqueue(code, onPlayer), startsAnimation: true);
+    public void PlayStatus(string code, bool onPlayer) => PlayStatus(code, BattlePositions.FromSide(onPlayer));
 
-    public void PlayStat(int typeId, bool onPlayer, bool raised) =>
-        ExecuteOrQueue(() => statusAnimation.EnqueueStat(typeId, onPlayer, raised), startsAnimation: true);
-
-    public void PlayHealing(bool onPlayer) => ExecuteOrQueue(() =>
+    public void PlayStatus(string code, BattlePosition target) => ExecuteOrQueue(() =>
     {
-        healingAnimation.Start(onPlayer);
+        overlayTarget = target;
+        statusAnimation.Enqueue(code);
+    }, startsAnimation: true);
+
+    public void PlayStat(int typeId, bool onPlayer, bool raised) => PlayStat(typeId, BattlePositions.FromSide(onPlayer), raised);
+
+    public void PlayStat(int typeId, BattlePosition target, bool raised) => ExecuteOrQueue(() =>
+    {
+        overlayTarget = target;
+        statusAnimation.EnqueueStat(typeId, raised);
+    }, startsAnimation: true);
+
+    public void PlayHealing(bool onPlayer) => PlayHealing(BattlePositions.FromSide(onPlayer));
+
+    public void PlayHealing(BattlePosition target) => ExecuteOrQueue(() =>
+    {
+        overlayTarget = target;
+        healingAnimation.Start();
         sound.PlaySoundSequence(SoundManager.HeldItemActivate, SoundManager.HealHp);
         nextFrameAt = 0;
     }, startsAnimation: true);
 
-    public void PlayMegaEvolution(bool onPlayer, Action revealForm) => ExecuteOrQueue(() =>
+    public void PlayMegaEvolution(bool onPlayer, Action revealForm) => PlayMegaEvolution(BattlePositions.FromSide(onPlayer), revealForm);
+
+    public void PlayMegaEvolution(BattlePosition target, Action revealForm) => ExecuteOrQueue(() =>
     {
-        megaEvolution.Start(onPlayer, () => ApplyStep(revealForm));
+        overlayTarget = target;
+        megaEvolution.Start(() => ApplyStep(revealForm));
         nextFrameAt = 0;
     }, startsAnimation: true);
 
     public void PlayFaint(int? playerRows, int? opponentRows)
     {
-        if (playerRows == null && opponentRows == null) return;
+        var targets = new List<(BattlePosition, int)>();
+        if (playerRows is int own) targets.Add((BattlePosition.Player, own));
+        if (opponentRows is int foe) targets.Add((BattlePosition.OpponentLeft, foe));
+        PlayFaint(targets);
+    }
+
+    public void PlayFaint(IReadOnlyList<(BattlePosition Position, int Rows)> targets)
+    {
+        if (targets.Count == 0) return;
         ExecuteOrQueue(() =>
         {
-            if (playerRows is int own) playerFaint.Start(own);
-            if (opponentRows is int other) opponentFaint.Start(other);
+            foreach (var (position, rows) in targets) faints[position].Start(rows);
             sound.PlaySound(SoundManager.Faint);
         }, startsAnimation: true);
     }
 
-    public void ResetFaint(bool onPlayer) => (onPlayer ? playerFaint : opponentFaint).Reset();
+    public void ResetFaint(bool onPlayer) => ResetFaint(BattlePositions.FromSide(onPlayer));
+    public void ResetFaint(BattlePosition position) => faints[position].Reset();
 
     public bool IsFrameDue(long now, bool backgroundAnimationActive = false)
     {
         if (now < nextFrameAt) return false;
-        nextFrameAt = now + (switchResumeAt != null || replaceAfterWithdraw != null || summonAnimation.IsBusy || playerFaint.IsBusy || opponentFaint.IsBusy ||
+        nextFrameAt = now + (switchResumeAt != null || replaceAfterWithdraw != null || summonAnimation.IsBusy || IsFainting ||
             healingAnimation.IsBusy || megaEvolution.IsBusy || animation.IsBusy ? 16 : backgroundAnimationActive ? 48 : 80);
         return true;
     }
@@ -174,11 +211,10 @@ sealed class BattleAnimationManager
         bool summoned = wasSummoning && !summonAnimation.IsBusy;
         // 교체된 포켓몬이 완전히 나타난 뒤에도 잠시 멈춰 후속 기술·상태 갱신을 대기시킨다.
         if (summoned && switching) switchResumeAt = now + SwitchPauseMilliseconds;
-        bool wasFainting = playerFaint.IsBusy || opponentFaint.IsBusy;
-        playerFaint.Update(now);
-        opponentFaint.Update(now);
+        bool wasFainting = IsFainting;
+        UpdateFaints(now);
         // 마지막 줄이 사라진 프레임이 출력된 뒤에 다음 안내를 반영한다.
-        if (wasFainting && !playerFaint.IsBusy && !opponentFaint.IsBusy) return true;
+        if (wasFainting && !IsFainting) return true;
         UpdateEffects(now);
         bool changed = megaEvolution.Update(now, sound) || replaced || summoned;
         while (!IsPlaying && pending.TryPeek(out var next))
@@ -191,8 +227,7 @@ sealed class BattleAnimationManager
         }
         changed |= megaEvolution.Update(now, sound);
         UpdateEffects(now);
-        playerFaint.Update(now);
-        opponentFaint.Update(now);
+        UpdateFaints(now);
         return changed || switchPauseEnded;
     }
 
@@ -213,13 +248,19 @@ sealed class BattleAnimationManager
                 : effectiveness > 1 ? SoundManager.HitSuper : SoundManager.HitNormal);
     }
 
-    public BattleAnimationFrame CaptureFrame(long now, bool playerAlive = true, bool opponentAlive = true)
+    private void UpdateFaints(long now)
+    {
+        foreach (FaintAnimation faint in faints.Values) faint.Update(now);
+    }
+
+    public BattleAnimationFrame CaptureFrame(long now)
     {
         int idle = IsBusy || idleStartedAt == null ? 0
             : (now - idleStartedAt.Value) % IdleCycleMilliseconds < IdleCycleMilliseconds / 2 ? 0 : -1;
-        return new BattleAnimationFrame(playerAlive ? idle : 0, opponentAlive ? idle : 0,
-            animation.FlashPlayer, animation.FlashOpponent, animation.CurrentFrame,
-            playerFaint.Progress, opponentFaint.Progress, statusAnimation.Overlay,
+        return new BattleAnimationFrame(idle, animation.FlashTarget, animation.CurrentFrame,
+            faints[BattlePosition.Player].Progress, faints[BattlePosition.Ally].Progress,
+            faints[BattlePosition.OpponentLeft].Progress, faints[BattlePosition.OpponentRight].Progress,
+            overlayTarget, statusAnimation.Overlay,
             healingAnimation.CaptureFrame(now), summonAnimation.CurrentFrame,
             replaceAfterWithdraw != null ? withdrawAnimation.CurrentFrame : null, megaEvolution.CurrentFrame);
     }

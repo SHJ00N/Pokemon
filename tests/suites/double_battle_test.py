@@ -77,6 +77,7 @@ class Player:
         self.buf = b""
         self.state = None
         self.logs = []
+        self.battle_packets = []
         self.send(f"NAME {name}")
         self.read_until("NAME_ACCEPTED")
 
@@ -89,6 +90,8 @@ class Player:
                 line, self.buf = self.buf.split(b"\n", 1)
                 line = line.decode("utf-8")
                 lines.append(line)
+                if line.startswith("DOUBLE_"):
+                    self.battle_packets.append(line)
                 if line.startswith("DOUBLE_STATE "):
                     self.state = json.loads(line[len("DOUBLE_STATE "):])
                 if line.startswith("BATTLE_LOG "):
@@ -157,6 +160,9 @@ def test_target():
     host.prompt(); guest.prompt()
     check(any(l.startswith("뮤츠의 사이코키네시스! [상대 " + right + "]") for l in host.logs),
           f"TARGET 2가 상대 오른쪽({right})을 맞힘: {[l for l in host.logs if '사이코' in l]}")
+    check(any(line.startswith("DOUBLE_EFFECT 14 Player OpponentRight ") for line in host.battle_packets)
+          and any(line.startswith("DOUBLE_EFFECT 14 Ally OpponentRight ") for line in guest.battle_packets),
+          "상대 오른쪽을 때리는 공격을 두 플레이어의 시점에 맞춰 전송")
     return server
 
 def test_spread():
@@ -168,6 +174,15 @@ def test_spread():
     lines = [l for l in host.logs if l.startswith("한카리아스의 지진! [")]
     check(len(lines) == 3, f"지진이 상대 둘과 아군을 맞힘 (3줄): {lines}")
     check(any(l.startswith(f"한카리아스의 지진! [{partner}]") for l in lines), f"아군({partner})도 맞음")
+    for player, expected_source, targets in [(host, "Player", {"Ally", "OpponentLeft", "OpponentRight"}),
+                                              (guest, "Ally", {"Player", "OpponentLeft", "OpponentRight"})]:
+        attacks = [(index, line.split()[3]) for index, line in enumerate(player.battle_packets)
+                   if line.startswith(f"DOUBLE_EFFECT 5 {expected_source} ")]
+        check({target for _, target in attacks} == targets, f"{expected_source}의 범위 연출 대상 3자리")
+        boundaries = [index for index, _ in attacks] + [len(player.battle_packets)]
+        check(len(attacks) == 3 and all(any(line.startswith("DOUBLE_STATE ") for line in player.battle_packets[start + 1:end])
+                                        for start, end in zip(boundaries, boundaries[1:])),
+              f"{expected_source}의 각 타격 결과를 다음 피격 연출 전에 전송")
     return server
 
 def test_retarget():
