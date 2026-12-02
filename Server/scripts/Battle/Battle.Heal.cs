@@ -106,6 +106,12 @@ partial class Battle
 
     private void SendHealEffect(BattleSlot side)
     {
+        if (IsDouble)
+        {
+            SendDoubleEffect("DOUBLE_HEAL", side);
+            SendBattleState();
+            return;
+        }
         Send(side.Side, "BATTLE_HEAL SELF");
         Send(DefaultTarget(side).Side, "BATTLE_HEAL OPPONENT");
     }

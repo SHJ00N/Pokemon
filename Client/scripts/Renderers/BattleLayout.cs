@@ -7,7 +7,7 @@ namespace Client;
 //   (입력 줄이 마지막 줄이면 Enter를 칠 때 터미널이 화면 전체를 한 줄 올려 그림과 상자가 밀린다.)
 // 그림과 정보 상자가 같은 줄을 나눠 쓰므로, 그림·연출 출력(BattleSpriteBuffer)은 정보 상자 자리(Masks)를 건드리지 않는다.
 // 맨 윗줄(0)은 날씨·필드 효과 줄이다.
-internal readonly record struct BattleLayout(int Width, int Height, int BottomY, int OpponentBoxY, int PlayerBoxY)
+internal readonly record struct BattleLayout(int Width, int Height, int BottomY, int OpponentBoxY, int PlayerBoxY, bool IsDouble)
 {
     public const int BoxWidth = BattlePanelRenderer.Width;
     public const int BoxHeight = 5;      // 위아래 테두리 + 이름 줄 + HP 줄 + 능력치 변화 줄
@@ -17,15 +17,17 @@ internal readonly record struct BattleLayout(int Width, int Height, int BottomY,
     public const int SpriteLeft = 2;
 
     public int OpponentBoxX => 2;
-    public int PlayerBoxX => Math.Max(2, Width - BoxWidth - 2);
+    public int PanelWidth => IsDouble ? Math.Min(BoxWidth, Math.Max(16, SpriteColumns)) : BoxWidth;
+    public int PanelGroupWidth => IsDouble ? PanelWidth * 2 + 1 : BoxWidth;
+    public int PlayerBoxX => Math.Max(2, Width - PanelGroupWidth - 2);
     // 정보 상자와 그 아래 효과 줄 자리. 그림과 연출은 이 칸을 덮지 않는다.
     // 효과 줄은 상대 쪽은 상대 상자와 내 그림 사이의 빈 줄, 내 쪽은 기록 창 바로 위 줄이라 그림과 겹치지 않는다.
     public (int X, int Y, int Width, int Height)[] Masks =>
-        [(OpponentBoxX, OpponentBoxY, BoxWidth, InfoHeight), (PlayerBoxX, PlayerBoxY, BoxWidth, InfoHeight)];
+        [(OpponentBoxX, OpponentBoxY, PanelGroupWidth, InfoHeight), (PlayerBoxX, PlayerBoxY, PanelGroupWidth, InfoHeight)];
 
     // 그림 크기. 둘 다 크면 같은 높이에 서 보여 대각선 느낌이 사라지므로, 아래 창 위 영역의 약 60%까지만 쓴다.
     // 상대는 맨 위에 붙여 세우고(발밑이 SpriteCap+1 줄), 나는 기록 창 바로 위에 발밑을 맞춘다.
-    public int SpriteColumns => Math.Max(1, Width / 2 - 4);
+    public int SpriteColumns => Math.Max(1, IsDouble ? (Width / 2 - 5) / 2 : Width / 2 - 4);
     public int SpriteCap => Math.Max(6, (int)(BottomY * 0.62));
     public int OpponentMaxRows => Math.Max(1, Math.Min(OpponentFeetY - 1, SpriteCap));
     public int PlayerMaxRows => Math.Max(1, Math.Min(PlayerFeetY - (OpponentBoxY + BoxHeight + 1), SpriteCap));
@@ -37,7 +39,7 @@ internal readonly record struct BattleLayout(int Width, int Height, int BottomY,
     public int EffectBottom => BottomY - 1;
 
     // 기록 창과 명령 창의 가로 배치
-    public int CommandWidth => Math.Clamp((Width - 6) / 2, 40, 72);
+    public int CommandWidth => Math.Clamp((Width - 6) / 2, IsDouble ? 52 : 40, 72);
     public int CommandX => Math.Max(2, Width - CommandWidth - 2);
     public int LogX => 2;
     public int LogWidth => Math.Max(10, CommandX - 1 - LogX);
@@ -47,15 +49,9 @@ internal readonly record struct BattleLayout(int Width, int Height, int BottomY,
     // 두 정보 상자와 양쪽 그림이 겹치지 않는 최소 크기
     public const int MinWidth = BoxWidth * 2 + 8, MinHeight = 26;
 
-    public static BattleLayout For(int width, int height)
+    public static BattleLayout For(int width, int height, bool isDouble = false)
     {
         int bottomY = Math.Max(BoxHeight * 2 + 4, height - BottomRows);
-        return new(width, height, bottomY, 1, bottomY - BoxHeight - 1);
+        return new(width, height, bottomY, 1, bottomY - BoxHeight - 1, isDouble);
     }
-
-    public (int X, int Y) PlayerSprite(string[] sprite) => (SpriteLeft, PlayerFeetY - sprite.Length);
-
-    // 상대 그림은 오른쪽 끝에 붙이되, 정보 상자 폭보다 좁으면 정보 상자와 같은 왼쪽 경계에 맞춘다.
-    public (int X, int Y) OpponentSprite(string[] sprite) =>
-        (Width - Math.Max(BoxWidth, PokemonRenderer.GetHorizontalBounds(sprite).MaxX + 1) - 2, OpponentFeetY - sprite.Length);
 }

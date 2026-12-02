@@ -6,7 +6,7 @@ sealed class StatusAnimation
     public const int DisplayMilliseconds = 480;
     public const int ClearMilliseconds = 560;
     public const int DurationMilliseconds = DisplayMilliseconds + ClearMilliseconds;
-    public readonly record struct Effect(int TypeId, string? SoundId, bool OnPlayer);
+    public readonly record struct Effect(int TypeId, string? SoundId);
 
     private static readonly Dictionary<string, (int TypeId, string? SoundId)> effects = new()
     {
@@ -27,15 +27,15 @@ sealed class StatusAnimation
     public bool IsBusy => current != null || queue.Count > 0;
     public Effect? Overlay => elapsed < DisplayMilliseconds ? current : null;
 
-    public bool Enqueue(string code, bool onPlayer)
+    public bool Enqueue(string code)
     {
         if (!effects.TryGetValue(code, out var effect)) return false;
-        queue.Enqueue(new Effect(effect.TypeId, effect.SoundId, onPlayer));
+        queue.Enqueue(new Effect(effect.TypeId, effect.SoundId));
         return true;
     }
 
-    public void EnqueueStat(int typeId, bool onPlayer, bool raised) =>
-        queue.Enqueue(new Effect(typeId, raised ? SoundManager.StatUp : SoundManager.StatFall, onPlayer));
+    public void EnqueueStat(int typeId, bool raised) =>
+        queue.Enqueue(new Effect(typeId, raised ? SoundManager.StatUp : SoundManager.StatFall));
 
     // 연출이 시작될 때 한 번만 효과음 ID를 반환한다.
     public string? Update(long now, ISoundManager sound)

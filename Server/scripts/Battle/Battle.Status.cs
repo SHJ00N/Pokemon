@@ -200,7 +200,7 @@ partial class Battle
             }
             else if (TargetsOpponent(move) && target.Hidden is string hidden && !HitsHiddenTarget(user, move, hidden) &&
                      !ReferenceEquals(user.LockOnTarget, target))
-                LogMissHidden(attacker, move);
+                LogMissHidden(attacker, defender, move);
             else if (TargetsOpponent(move) && IsProtectedFrom(defender, move) && !BreaksProtectMoveIds.Contains(move.Id))
             {
                 LogPokemon(attacker, $"{user.Info.Name}의 {move.Name}!");
@@ -223,6 +223,8 @@ partial class Battle
                 BreakProtection(defender, move);
                 landed |= UseDamagingMove(attacker, defender, move, ppSlot, spread);
             }
+            if (IsDouble && spread)
+                SendBattleState();
         }
 
         // 발버둥: 최대 HP의 1/4만큼 반동을 받는다.
@@ -319,7 +321,7 @@ partial class Battle
         BreakScreens(defender, move);
         var result = CalculateDamage(attacker, defender, move, spread: spread);
         bool hit = result.Supported && result.Hit && result.Effectiveness > 0;
-        SendMoveEffect(attacker, move, hit ? result.Effectiveness : 0);
+        SendMoveEffect(attacker, defender, move, hit ? result.Effectiveness : 0);
         // 집단구타는 참여하는 포켓몬 수만큼 때린다.
         int hits = !hit ? 1 : move.Id == BeatUpMoveId ? BeatUpMembers(attacker).Length : RollHitCount(move);
         if (IsDouble)
@@ -477,8 +479,13 @@ partial class Battle
         }
     }
 
-    private void SendMoveEffect(BattleSlot attacker, PokemonMoveInfo move, double effectiveness)
+    private void SendMoveEffect(BattleSlot attacker, BattleSlot defender, PokemonMoveInfo move, double effectiveness)
     {
+        if (IsDouble)
+        {
+            SendDoubleEffect($"DOUBLE_EFFECT {move.TypeId}", defender, attacker, effectiveness);
+            return;
+        }
         string color = data.TypesById[move.TypeId].ColorRgb;
         string type = data.TypesById[move.TypeId].Name;
         Send(HostSide, FormattableString.Invariant(
@@ -572,8 +579,12 @@ partial class Battle
         SendStatEffects(defender, target, targetStages, targetFocusEnergy, move.TypeId);
         if (!userRankRaised && ReferenceEquals(attacker.Current, user) && (fieldMoveSucceeded || HasNewBuff(attacker, buffsBefore)))
         {
-            Send(attacker.Side, $"BATTLE_BUFF {move.TypeId} SELF");
-            Send(defender.Side, $"BATTLE_BUFF {move.TypeId} OPPONENT");
+            if (IsDouble) SendDoubleEffect($"DOUBLE_STAT {move.TypeId} UP", attacker);
+            else
+            {
+                Send(attacker.Side, $"BATTLE_BUFF {move.TypeId} SELF");
+                Send(defender.Side, $"BATTLE_BUFF {move.TypeId} OPPONENT");
+            }
         }
         if (causesStatus)
             ApplyStatusEffects(attacker, defender, move, null, announceFailure: true);
@@ -943,6 +954,11 @@ partial class Battle
     // 연출 대상 기준으로 양쪽 클라이언트의 SELF/OPPONENT를 지정한다.
     private void SendStatusEffect(BattleSlot side, string code)
     {
+        if (IsDouble)
+        {
+            SendDoubleEffect($"DOUBLE_STATUS {code}", side);
+            return;
+        }
         Send(side.Side, $"BATTLE_STATUS {code} SELF");
         Send(DefaultTarget(side).Side, $"BATTLE_STATUS {code} OPPONENT");
     }

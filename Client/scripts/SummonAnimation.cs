@@ -1,3 +1,5 @@
+using Pokemon.Protocol;
+
 namespace Client;
 
 // 지정한 쪽만 몬스터볼 이동 → 등장 후 대기 순서로 소환한다. 양쪽이면 내 포켓몬부터 시작한다.
@@ -8,14 +10,13 @@ sealed class SummonAnimation
     public const int SideMilliseconds = TravelMilliseconds + RevealMilliseconds;
     public const int DurationMilliseconds = SideMilliseconds * 2;
 
-    internal readonly record struct Frame(bool ShowPlayer, bool ShowOpponent,
-        bool? ThrowOnPlayer, double ThrowProgress);
+    internal readonly record struct Frame(BattlePosition Hidden, BattlePosition ThrowTarget, double ThrowProgress);
 
     private bool pending;
     private long? startedAt;
     private long elapsed;
     private int soundStage = -1;
-    private bool[] targets = [true, false];
+    private BattlePosition[] targets = [];
 
     public bool IsBusy => pending || startedAt != null;
     public int TotalMilliseconds => SideMilliseconds * targets.Length;
@@ -26,25 +27,19 @@ sealed class SummonAnimation
         {
             if (!IsBusy) return null;
             int side = (int)(elapsed / SideMilliseconds);
-            bool onPlayer = targets[side];
             long sideElapsed = elapsed - side * SideMilliseconds;
-            int playerIndex = Array.IndexOf(targets, true), opponentIndex = Array.IndexOf(targets, false);
-            return new Frame(playerIndex < 0 || elapsed >= playerIndex * SideMilliseconds + TravelMilliseconds,
-                opponentIndex < 0 || elapsed >= opponentIndex * SideMilliseconds + TravelMilliseconds,
-                sideElapsed < TravelMilliseconds ? onPlayer : null,
+            BattlePosition hidden = BattlePosition.None;
+            for (int index = side; index < targets.Length; index++)
+                if (elapsed < index * SideMilliseconds + TravelMilliseconds)
+                    hidden |= targets[index];
+            return new Frame(hidden, sideElapsed < TravelMilliseconds ? targets[side] : BattlePosition.None,
                 Math.Clamp((double)sideElapsed / TravelMilliseconds, 0, 1));
         }
     }
 
-    public void Start(bool onPlayer = true, bool onOpponent = true)
+    public void Start(BattlePosition positions)
     {
-        targets = (onPlayer, onOpponent) switch
-        {
-            (true, true) => [true, false],
-            (true, false) => [true],
-            (false, true) => [false],
-            _ => []
-        };
+        targets = BattlePositions.SummonOrder.Where(position => (positions & position) != 0).ToArray();
         pending = targets.Length > 0;
         startedAt = null;
         elapsed = 0;

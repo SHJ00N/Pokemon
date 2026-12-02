@@ -14,15 +14,14 @@ sealed class MegaEvolutionAnimation
     ];
     private static readonly int[] AfterRevealFrames = [5, 54, 55, 56, 14, 57, 58, 15, 59, 60];
 
-    public readonly record struct Frame(bool OnPlayer, int ImageIndex, bool HidePokemon);
+    public readonly record struct Frame(int ImageIndex, bool HidePokemon);
 
-    private bool onPlayer;
     private Action? reveal;
     private long? startedAt;
     private long elapsed;
 
     public bool IsBusy => reveal != null || startedAt != null;
-    public Frame? CurrentFrame => startedAt != null ? new Frame(onPlayer, elapsed switch
+    public Frame? CurrentFrame => startedAt != null ? new Frame(elapsed switch
     {
         < RevealMilliseconds => BeforeRevealFrames[(int)(elapsed * BeforeRevealFrames.Length / RevealMilliseconds)],
         < ClearMilliseconds => AfterRevealFrames[(int)((elapsed - RevealMilliseconds) * AfterRevealFrames.Length /
@@ -30,9 +29,8 @@ sealed class MegaEvolutionAnimation
         _ => 0
     }, HidePokemon: elapsed < RevealMilliseconds) : null;
 
-    public void Start(bool onPlayer, Action revealForm)
+    public void Start(Action revealForm)
     {
-        this.onPlayer = onPlayer;
         reveal = revealForm;
         startedAt = null;
         elapsed = 0;

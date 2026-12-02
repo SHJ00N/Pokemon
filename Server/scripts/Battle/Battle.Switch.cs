@@ -108,6 +108,8 @@ partial class Battle
     // 스텔스록 말고는 땅에 있는 포켓몬에게만 효과가 있다. 치유소원·초승달춤은 설치기 다음에 HP와 상태이상을 모두 회복시킨다.
     private void ApplyEntryHazards(BattleSlot side)
     {
+        if (IsDouble)
+            SendBattleState();   // 먼저 새 포켓몬을 소환한 뒤 그 자리에 설치기 연출을 적용한다.
         BattlePokemon pokemon = side.Current;
         string name = pokemon.Info.Name, subject = WithJosa(name, "은", "는");
         if (side.Side.StealthRock)

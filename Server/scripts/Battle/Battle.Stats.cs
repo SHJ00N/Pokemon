@@ -144,6 +144,11 @@ partial class Battle
         foreach (string direction in new[] { "UP", "DOWN" })
         {
             if (direction == "UP" ? !raised : !lowered) continue;
+            if (IsDouble)
+            {
+                SendDoubleEffect($"DOUBLE_STAT {typeId} {direction}", side);
+                continue;
+            }
             Send(side.Side, $"BATTLE_STAT {typeId} {direction} SELF");
             Send(DefaultTarget(side).Side, $"BATTLE_STAT {typeId} {direction} OPPONENT");
         }

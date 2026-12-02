@@ -20,12 +20,12 @@ static class PokemonRenderer
         "    ??    ",
     ];
 
-    public static string[] Load(PokemonView pokemon, int maxRows, int maxColumns, bool flip) =>
+    public static string[] Load(PokemonView pokemon, int maxRows, int maxColumns, bool flip, bool fitWidth = false) =>
         Load(pokemon.Appearance?.PokemonId ?? pokemon.PokemonId, pokemon.Appearance?.SpeciesId ?? pokemon.SpeciesId,
-            maxRows, maxColumns, flip);
+            maxRows, maxColumns, flip, fitWidth);
 
     // 폼 번호의 그림 → 같은 종(전국도감 번호)의 그림 → 물음표 순으로 찾는다.
-    public static string[] Load(int pokemonId, int speciesId, int maxRows, int maxColumns, bool flip)
+    public static string[] Load(int pokemonId, int speciesId, int maxRows, int maxColumns, bool flip, bool fitWidth = false)
     {
         string? path = new[] { pokemonId, speciesId }
             .Select(id => Path.Combine(AppContext.BaseDirectory, "resources", "pokemon_scripts", $"{id:D4}.txt"))
@@ -38,6 +38,8 @@ static class PokemonRenderer
             sourceRows--;
         // 원본은 줄바꿈 뒤에도 색상을 유지한다. 축소로 생략되는 줄의 색상 변경도 먼저 해석한다.
         var sourceCells = ParseLines(source);
+        if (fitWidth)
+            return FitSprite(sourceCells, sourceRows, maxRows, maxColumns, flip);
         int count = Math.Min(sourceRows, maxRows);
         var lines = new string[count];
         for (int row = 0; row < count; row++)
@@ -49,6 +51,40 @@ static class PokemonRenderer
             foreach (var cell in cells.Take(maxColumns))
                 line.Append(cell.Ansi).Append(flip ? Mirror(cell.Character) : cell.Character);
             lines[row] = line.Append("\x1b[0m").ToString();
+        }
+        return lines;
+    }
+
+    private static string[] FitSprite(List<(string Ansi, char Character)>[] source, int sourceRows,
+        int maxRows, int maxColumns, bool flip)
+    {
+        int left = int.MaxValue, right = -1;
+        foreach (var row in source.Take(sourceRows))
+            for (int column = 0; column < row.Count; column++)
+            {
+                if (row[column].Character == ' ') continue;
+                left = Math.Min(left, column);
+                right = Math.Max(right, column);
+            }
+        if (right < left) return [""];
+
+        int sourceWidth = right - left + 1;
+        double scale = Math.Min(1, Math.Min((double)maxRows / sourceRows, (double)maxColumns / sourceWidth));
+        int rows = Math.Max(1, (int)Math.Round(sourceRows * scale));
+        int columns = Math.Max(1, (int)Math.Round(sourceWidth * scale));
+        var lines = new string[rows];
+        for (int y = 0; y < rows; y++)
+        {
+            var row = source[(int)((y + 0.5) * sourceRows / rows)];
+            var line = new StringBuilder();
+            for (int x = 0; x < columns; x++)
+            {
+                int offset = (int)((x + 0.5) * sourceWidth / columns);
+                int column = flip ? right - offset : left + offset;
+                if (column >= row.Count) line.Append(' ');
+                else line.Append(row[column].Ansi).Append(flip ? Mirror(row[column].Character) : row[column].Character);
+            }
+            lines[y] = line.Append("\x1b[0m").ToString();
         }
         return lines;
     }
