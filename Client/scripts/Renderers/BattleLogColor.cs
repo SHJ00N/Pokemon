@@ -9,7 +9,11 @@ static class BattleLogColor
 
     // true: 우리 편 줄, false: 상대 편 줄, null: 날씨·필드처럼 어느 편도 아닌 줄.
     // ourNames: 지금까지 우리 편으로 나온 포켓몬 이름(메가진화 전 이름 포함). 줄이 들어온 순간에 나눈다.
-    public static bool? SideOf(string line, IReadOnlyCollection<string> ourNames)
+    // "X가 쓰러졌다!"는 쓰러뜨린 편의 색이다. 상대 포켓몬이 쓰러지면 우리 편 색, 우리 포켓몬이 쓰러지면 상대 편 색.
+    public static bool? SideOf(string line, IReadOnlyCollection<string> ourNames) =>
+        line.EndsWith("쓰러졌다!") && SubjectSide(line, ourNames) is bool fainted ? !fainted : SubjectSide(line, ourNames);
+
+    private static bool? SubjectSide(string line, IReadOnlyCollection<string> ourNames)
     {
         if (line.StartsWith("상대"))
             return false;

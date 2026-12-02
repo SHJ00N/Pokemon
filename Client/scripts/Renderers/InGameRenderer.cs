@@ -96,8 +96,8 @@ static class InGameRenderer
             TextRenderer.WriteLine($"{Label("필터")}  세대: {generation} / 타입: {pokemonList.Type ?? "전체"} / 메가진화: {mega}" +
                 $" / 검색: {pokemonList.Search ?? "없음"}");
             TextRenderer.WriteLine($"{Label("필터 예")}: 세대 3 / 타입 물 / 메가진화 / 검색 리자 (끄기: 세대 0, 검색 0 처럼 0)");
-            TextRenderer.WriteLine($"{Label("쪽 넘기기")}: {InGameState.NextPageCommand} / {InGameState.PreviousPageCommand}    {SelectionCommands}");
-            TextRenderer.WriteLine(TextRenderer.FitToWidth($"{Label("저장한 파티")} ({InGameState.PartyCommand} 1로 불러와 바로 내기)  {parties}",
+            TextRenderer.WriteLine($"{Colorize("쪽 넘기기", PageLabelColor)}: {InGameState.NextPageCommand} / {InGameState.PreviousPageCommand}    {SelectionCommands}");
+            TextRenderer.WriteLine(TextRenderer.FitToWidth($"{Colorize("저장한 파티", PartyLabelColor)} ({InGameState.PartyCommand} 1로 불러와 바로 내기)  {parties}",
                 Math.Max(20, Console.WindowWidth - 1)));
             TextRenderer.WriteLine($"{teamNames.Count + 1}번째 포켓몬의 번호나 이름을 입력하세요. 이름 일부만 입력하면 검색합니다.");
         }
@@ -107,12 +107,14 @@ static class InGameRenderer
             var movesById = catalog.Moves.ToDictionary(move => move.MoveId);
             DrawMoveCatalog(selectedPokemon, moveList, selectedMoves);
             TextRenderer.WriteLine("선택한 팀: " + string.Join(" / ", teamNames));
-            TextRenderer.WriteLine("선택한 기술: " + string.Join(" / ", selectedMoves.Select(id => movesById[id].Name)));
+            // 고른 기술은 목록에서 고른 기술을 칠한 색과 같은 색으로 보인다.
+            TextRenderer.WriteLine(Colorize("선택한 기술: " + string.Join(" / ", selectedMoves.Select(id => movesById[id].Name)),
+                SelectedPokemonColor));
             int requiredMoves = PokemonSelection.RequiredMoveCount(selectedPokemon.LearnableMoveIds.Length);
             bool chooseAll = requiredMoves < PokemonSelection.MaxMoves;
             TextRenderer.WriteLine(chooseAll ? "0. 배울 수 있는 기술 모두 선택 후 확정"
                 : $"0. 기술 {requiredMoves}개 무작위 선택 후 확정 (현재 선택한 기술을 대체)");
-            TextRenderer.WriteLine($"{Label("쪽 넘기기")}: {InGameState.NextPageCommand} / {InGameState.PreviousPageCommand}    {Label("검색")}: 기술 이름 일부나 타입 (끄기: 검색 0)");
+            TextRenderer.WriteLine($"{Colorize("쪽 넘기기", PageLabelColor)}: {InGameState.NextPageCommand} / {InGameState.PreviousPageCommand}    {Label("검색")}: 기술 이름 일부나 타입 (끄기: 검색 0)");
             TextRenderer.WriteLine(SelectionCommands);
             // 팀에 같은 종이 없으므로 이름으로 몇 번째인지 찾는다.
             int order = teamNames.ToList().IndexOf(DisplayName(selectedPokemon)) + 1;
@@ -213,7 +215,10 @@ static class InGameRenderer
 
     // 안내 줄의 항목 이름(필터, 쪽 넘기기, 저장한 파티, 취소, 나가기 등)만 이 색으로 칠한다.
     private const string LabelColor = "#5FD7FF";
+    private const string PageLabelColor = "#3DFF6E";    // 쪽 넘기기: 형광 초록
+    private const string PartyLabelColor = "#4D8CFF";   // 저장한 파티: 파랑
     private static string Label(string text) => TypeColorRenderer.Colorize(text, LabelColor);
+    private static string Colorize(string text, string color) => TypeColorRenderer.Colorize(text, color);
 
     // 기술 분류 색: 물리(공격으로 계산) 주황, 특수(특공으로 계산) 파랑, 변화 회색
     private static string CategoryColor(string? category) => category switch
