@@ -18,6 +18,8 @@ sealed class DoubleBattleState : ClientState
     private readonly PokemonCatalogResponse catalog;   // 진 뒤 재도전할 때 포켓몬 선택 화면에 다시 넘긴다
     private DoubleBattleView view;
     private readonly List<string> log = new();
+    private readonly List<bool?> logSides = new();       // log 각 줄이 우리 편(true)·상대 편(false)·그 밖(null) 이야기인지
+    private readonly HashSet<string> ourNames = new();   // 지금까지 우리 편(나와 팀원)으로 나온 포켓몬 이름
     private DoubleMenu menu = DoubleMenu.Waiting;
     private DoubleMenu menuBeforeWaiting = DoubleMenu.Main;   // 서버가 선택을 거절하면 돌아갈 단계
     private DoubleMenu menuBeforeSurrender = DoubleMenu.Main;
@@ -50,7 +52,7 @@ sealed class DoubleBattleState : ClientState
     public override void ShowMenu()
     {
         shownSeconds = RemainingSeconds;
-        var snapshot = (View: view, Log: log.TakeLast(LogLines).ToArray(), Lines: MenuLines(), Prompt: Prompt(),
+        var snapshot = (View: view, Log: log.Select((line, index) => BattleLogColor.Paint(line, logSides[index])).TakeLast(LogLines).ToArray(), Lines: MenuLines(), Prompt: Prompt(),
             Notice: Notification, Result: result, Seconds: shownSeconds);
         ConsoleRenderThreads.Information(() => DoubleBattleRenderer.Draw(snapshot.View, snapshot.Log, snapshot.Lines,
             snapshot.Notice, snapshot.Prompt, snapshot.Result, snapshot.Seconds));
@@ -154,7 +156,11 @@ sealed class DoubleBattleState : ClientState
         }
         if (message.StartsWith("BATTLE_LOG "))
         {
+            // 우리 편·상대 편 색은 줄이 들어온 순간의 우리 편 포켓몬 이름으로 나눈다.
+            ourNames.UnionWith(view.Team.Select(member => member.Pokemon.Name));
+            ourNames.UnionWith(view.Allies.Where(slot => slot.Pokemon != null).Select(slot => slot.Pokemon!.Name));
             log.Add(message[11..]);
+            logSides.Add(BattleLogColor.SideOf(message[11..], ourNames));
             return this;
         }
         if (message.StartsWith("BATTLE_"))
@@ -192,6 +198,7 @@ sealed class DoubleBattleState : ClientState
             // 같은 팀, HP·PP 모두 회복. 새 AI 팀의 첫 DOUBLE_STATE가 곧 온다.
             result = null;
             log.Clear();
+            logSides.Clear();
             menu = DoubleMenu.Waiting;
             Notification = $"{message[12..]}번째 전투! 같은 팀으로 새 AI와 싸웁니다. (HP·PP 회복, 현재 {streak}연승)";
             return this;
