@@ -92,6 +92,10 @@ class Battle:
         team = "SELECT_TEAM " + json.dumps(TEAM, separators=(",", ":"))
         host.send(team); host.read_until("SELECTION_ACCEPTED")
         guest.send(team)
+        guest.read_until("TEAM_PREVIEW"); host.read_until("TEAM_PREVIEW")
+        # 선봉도 한 사람씩 보낸다(동시에 보내면 LEAD_ACCEPTED 순서가 바뀐다). 팀 1번이라 미리보기 전과 출전 순서가 같다.
+        host.send("LEAD 1"); host.read_until("LEAD_ACCEPTED")
+        guest.send("LEAD 1")
         guest.read_until(PROMPTS + ("ERROR",)); host.read_until(PROMPTS + ("ERROR",))
 
     def turn(self):

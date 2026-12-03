@@ -77,6 +77,13 @@ class Player:
 
     def active(self): return self.state["Team"][self.state["Active"]]
 
+def lead(*players):
+    """1:1은 두 팀이 다 정해지면 팀 미리보기(TEAM_PREVIEW)를 보내고 선봉(LEAD)을 기다린다.
+    양쪽 모두 미리보기를 받은 뒤에 보낸다(한쪽이 전투 시작을 기다리면 다른 쪽이 미리보기를 읽지 못해 멈춘다).
+    선봉은 팀 1번이라 미리보기가 생기기 전과 출전 순서가 같다."""
+    for pl in players: pl.read_until("TEAM_PREVIEW")
+    for pl in players: pl.send("LEAD 1")
+
 def enter_game():
     host, guest = Player(), Player()
     host.send("1")
@@ -136,6 +143,7 @@ g1, gs1 = find([], exclude={DITTO, SMEARGLE, UNOWN, a_species})
 g2, _ = find([], exclude={DITTO, SMEARGLE, UNOWN, a_species, gs1})
 guest_team = [member(attacker, [SPLASH]), member(g1, []), member(g2, [])]
 check(select(guest, guest_team) is None, "상대 팀 선택")
+lead(host, guest)
 host.turn(); guest.turn()
 ditto = host.active()
 check([m["MoveId"] for m in ditto["Moves"]] == [TRANSFORM], f"메타몽의 기술은 변신 하나: {[m['MoveId'] for m in ditto['Moves']]}")
@@ -169,6 +177,7 @@ h3, _ = find([], exclude={DITTO, SMEARGLE, UNOWN, set_species, w_species, hs2})
 host, guest = enter_game()
 check(select(host, [member(setter, [REFLECT, STEALTH_ROCK, SPIKES]), member(h2, []), member(h3, [])]) is None, "설치 팀 선택")
 check(select(guest, [member(waiter, [SPLASH]), member(h2, []), member(h3, [])]) is None, "기다리는 팀 선택")
+lead(host, guest)
 host.turn(); guest.turn()
 check(host.state["SideEffects"] == [] and host.state["OpponentSideEffects"] == [], "처음에는 양쪽 효과가 없다")
 
@@ -200,6 +209,7 @@ MEW = 151
 host, guest = enter_game()
 check(select(host, [member(MEW, [TRANSFORM]), member(h2, []), member(h3, [])]) is None, "뮤 팀 선택")
 check(select(guest, [{"PokemonId": DITTO, "MoveIds": [TRANSFORM]}, member(h2, []), member(h3, [])]) is None, "메타몽 팀 선택")
+lead(host, guest)
 host.turn(); guest.turn()
 turn("USE_MOVE 1")    # 뮤가 먼저 변신하고, 메타몽의 변신은 이미 변신한 상대라 실패
 check([m["MoveId"] for m in host.active()["Moves"]] == [TRANSFORM], f"뮤의 기술이 메타몽처럼 변신 하나가 된다: {[m['MoveId'] for m in host.active()['Moves']]}")

@@ -104,10 +104,12 @@ def start(host_team, guest_team):
     host.read_until("POKEMON_CATALOG"); guest.read_until("POKEMON_CATALOG")
     host.send("SELECT_TEAM " + json.dumps(host_team, separators=(",", ":"))); guest.send("SELECT_TEAM " + json.dumps(guest_team, separators=(",", ":")))
     for pl, team in ((guest, guest_team), (host, host_team)):
-        lines = pl.read_until(PROMPTS + ("ERROR",))
+        lines = pl.read_until(("TEAM_PREVIEW", "ERROR"))
         if lines[-1].startswith("ERROR"):
             p("   선택 오류:", lines[-1], team)
             raise SystemExit(1)
+    for pl in (host, guest): pl.send("LEAD 1")   # 선봉은 팀 1번이라 미리보기 전과 출전 순서가 같다
+    for pl in (guest, host): pl.read_until(PROMPTS)
     return host, guest
 
 MEGA_Y, REFLECT = 10035, 115

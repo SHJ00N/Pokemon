@@ -21,7 +21,7 @@ partial class RoomManager
         Console.WriteLine($"방 {room.Id} AI 팀: {string.Join(", ", aiTeam.Select(p =>
             $"{p.Info.Name}#{p.Info.Id}({string.Join("/", p.Moves.Select(slot => $"{slot.Move.Name}#{slot.Move.Id}"))})"))}");
         var ai = new BattleSide([new BattlePlayer(null, Enumerable.Range(0, aiTeam.Length).ToArray())], aiTeam, slotsPerPlayer: 2);
-        Battle battle = room.Battle = new Battle(data, room.Random, new BattleSide(players, ours), ai);
+        Battle battle = room.Battle = new Battle(data, room.Random, new BattleSide(players, ours), ai) { ExactLog = exactLog };
         battle.SendBattleState();
         ProceedDouble(room, TurnProgress.NextTurn);
     }

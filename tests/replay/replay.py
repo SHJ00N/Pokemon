@@ -20,7 +20,8 @@ class ScenarioError(Exception):
 
 
 def start_server(exe):
-    server = subprocess.Popen([exe, str(PORT), "--seed", str(SEED), "--action-seconds", str(ACTION_SECONDS)],
+    # --exact-log: 데미지를 시점과 관계없이 실제 숫자로 기록해, %로는 드러나지 않는 계산 차이도 잡는다.
+    server = subprocess.Popen([exe, str(PORT), "--seed", str(SEED), "--action-seconds", str(ACTION_SECONDS), "--exact-log"],
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(75):  # 서버가 포트를 열 때까지 0.2초마다 확인(최대 15초)
         if server.poll() is not None:
@@ -96,6 +97,10 @@ class Player:
             self.send(command)
         elif line == "REMATCH_STARTED":
             self.select_team()
+        elif line.startswith("TEAM_PREVIEW "):
+            # 1:1 팀 미리보기: 선봉은 팀 1번(미리보기 전과 같은 출전 순서). LEAD_ACCEPTED는 고른 사람에게만 가므로
+            # 두 사람이 보내는 순서가 바뀌어도 각자 받는 줄의 순서는 같다.
+            self.send("LEAD 1")
         elif line in INPUT_PROMPTS or line.startswith("BATTLE_END"):
             self.respond(line)
 

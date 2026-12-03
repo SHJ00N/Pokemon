@@ -58,6 +58,13 @@ def member(pid):
 # 기술이 4개 이상인 팀 (같은 종 없이)
 team = [member(pid) for (pid,) in con.execute(
     "SELECT pokemon_id FROM Pokemon p WHERE is_selectable=1 AND pokemon_id IN (143, 242, 113) ORDER BY pokemon_id")]
+def lead(*players):
+    """1:1은 두 팀이 다 정해지면 팀 미리보기(TEAM_PREVIEW)를 보내고 선봉(LEAD)을 기다린다.
+    양쪽 모두 미리보기를 받은 뒤에 보낸다(한쪽이 전투 시작을 기다리면 다른 쪽이 미리보기를 읽지 못해 멈춘다).
+    선봉은 팀 1번이라 미리보기가 생기기 전과 출전 순서가 같다."""
+    for pl in players: pl.read_until("TEAM_PREVIEW")
+    for pl in players: pl.send("LEAD 1")
+
 host, guest = Player(), Player()
 host.send("1")
 room = host.read_until("CREATED")[-1].split()[1]
@@ -68,6 +75,7 @@ host.read_until("POKEMON_CATALOG"); guest.read_until("POKEMON_CATALOG")
 selection = "SELECT_TEAM " + json.dumps(team, separators=(",", ":"))
 host.send(selection); host.read_until("SELECTION_ACCEPTED")
 guest.send(selection)
+lead(host, guest)
 host.read_until(PROMPTS); guest.read_until(PROMPTS)
 
 # 방장만 고르고 참가자는 고르지 않는다.

@@ -20,7 +20,7 @@ if not args.skip_build:
     if r.returncode != 0:
         sys.exit("빌드 실패")
 
-exe = os.path.join(BUILD, "Server.exe")
+exe = os.path.join(BUILD, "Server.exe" if os.name == "nt" else "Server")   # macOS·Linux 빌드에는 .exe가 없다
 only = {n.strip() for n in args.only.split(",") if n.strip()}
 suites = sorted(glob.glob(os.path.join(TESTS, "suites", "*_test.py")))
 os.makedirs(OUT, exist_ok=True)

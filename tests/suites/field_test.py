@@ -4,7 +4,7 @@ import glob, io, json, os, re, socket, sqlite3, subprocess, sys, time
 exe, db, out_path, code_dir = sys.argv[1:5]
 out = io.open(out_path, "w", encoding="utf-8")
 port = 5080
-server = subprocess.Popen([exe, str(port)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+server = subprocess.Popen([exe, str(port), "--exact-log"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 import atexit; atexit.register(server.kill)
 for _ in range(75):  # 서버가 포트를 열 때까지 0.2초마다 확인(최대 15초)
     try:
@@ -112,6 +112,13 @@ class Player:
     def me(self): return self.state["Team"][self.state["Active"]]["Pokemon"]
     def opp(self): return self.state["Opponent"]
 
+def lead(*players):
+    """1:1은 두 팀이 다 정해지면 팀 미리보기(TEAM_PREVIEW)를 보내고 선봉(LEAD)을 기다린다.
+    양쪽 모두 미리보기를 받은 뒤에 보낸다(한쪽이 전투 시작을 기다리면 다른 쪽이 미리보기를 읽지 못해 멈춘다).
+    선봉은 팀 1번이라 미리보기가 생기기 전과 출전 순서가 같다."""
+    for pl in players: pl.read_until("TEAM_PREVIEW")
+    for pl in players: pl.send("LEAD 1")
+
 def start(host_team, guest_team):
     host, guest = Player(), Player()
     host.send("1")
@@ -121,6 +128,7 @@ def start(host_team, guest_team):
     host.read_until("POKEMON_CATALOG"); guest.read_until("POKEMON_CATALOG")
     host.send("SELECT_TEAM " + json.dumps(host_team, separators=(",", ":")))
     guest.send("SELECT_TEAM " + json.dumps(guest_team, separators=(",", ":")))
+    lead(host, guest)
     host.turn(); guest.turn()
     return host, guest
 

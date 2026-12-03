@@ -30,6 +30,10 @@ sealed partial class Battle
     public int EchoedVoiceTurn { get; set; }    // 에코보이스를 마지막으로 쓴 턴과 이어서 쓴 횟수 (1~5)
     public int EchoedVoiceCount { get; set; }
 
+    // 테스트용(--exact-log): 기록의 데미지·회복을 받는 편과 관계없이 실제 양으로 적는다(남은 HP로 줄이지도 않는다).
+    // 테스트가 공격한 쪽 기록에서 데미지 숫자를 읽어 계산하므로 필요하다. 화면에는 쓰지 않는다.
+    public bool ExactLog { get; init; }
+
     public Battle(GameData data, Random random, BattleSide host, BattleSide guest)
     {
         this.data = data;
@@ -366,7 +370,7 @@ sealed partial class Battle
 
     // 기록을 남긴 뒤 HP를 깎는 곳에서 쓴다. 남은 HP보다 큰 데미지는 실제로 깎이는 만큼(남은 HP)으로 줄여 보인다.
     private string DamageNote(BattleSlot target, int damage) =>
-        Note(target, "damage", [("", Math.Min(damage, target.Current.Hp))]);
+        Note(target, "damage", [("", ExactLog ? damage : Math.Min(damage, target.Current.Hp))]);
 
     // 연속기처럼 이미 맞힌 뒤에 기록하는 곳에서 쓴다. 타격마다 실제로 준 데미지와 머리말(급소)을 받는다.
     private string DamageNote(BattleSlot target, IEnumerable<(string Prefix, int Amount)> hits) =>
@@ -382,7 +386,7 @@ sealed partial class Battle
 
     private string FillNotes(string text, BattleSide viewer) => NotePattern.Replace(text, match =>
     {
-        bool own = IsDouble || match.Groups[1].Value[0] == SideTag(viewer);
+        bool own = IsDouble || ExactLog || match.Groups[1].Value[0] == SideTag(viewer);
         int maxHp = Math.Max(1, int.Parse(match.Groups[2].Value));
         var amounts = match.Groups[4].Value.Split(';').Select(part =>
         {

@@ -751,7 +751,7 @@ python tests/run_all.py
 - 일부만 실행: `python tests/run_all.py --only attack,field` (묶음 파일 이름에서 `_test`를 뺀 이름)
 - 다시 빌드하지 않고 실행: `python tests/run_all.py --skip-build`
 - 녹화 비교까지: `python tests/run_all.py --replay`. 시드를 고정한 대본 대전 13개(`tests/replay/scenarios.py`)에서 서버가 보낸 메시지가 기준(`tests/replay/baseline/`)과 한 글자도 다르지 않은지 봅니다. 전투 코드를 옮기거나 정리한 뒤 1:1 동작이 그대로인지 확인할 때 씁니다. 동작을 일부러 바꿨다면 `python tests/replay/replay.py record tests/.build/server/Server.exe`로 기준을 다시 녹화합니다.
-- 테스트용 서버 인자: `Server.exe <포트> --seed <정수>`(방마다 무작위 고정), `--action-seconds <초>`(행동 선택 제한시간), `--ai-team <JSON 파일>`(2:2 AI 6마리를 `PokemonSelection` 배열로 고정. 2:2 테스트 `double_battle_test.py`가 씀).
+- 테스트용 서버 인자: `Server.exe <포트> --seed <정수>`(방마다 무작위 고정), `--action-seconds <초>`(행동 선택 제한시간), `--ai-team <JSON 파일>`(2:2 AI 6마리를 `PokemonSelection` 배열로 고정. 2:2 테스트 `double_battle_test.py`가 씀), `--exact-log`(기록의 데미지를 보는 편과 관계없이 실제 숫자로 적음. 1:1 화면에서는 상대 포켓몬의 데미지를 %로 보이지만, 데미지를 계산해 확인하는 묶음과 녹화 비교는 이 인자로 숫자를 읽음).
 - 전체 실행에는 몇 분 걸립니다. Python 3와 .NET SDK가 필요합니다.
 
 ## 남은 작업

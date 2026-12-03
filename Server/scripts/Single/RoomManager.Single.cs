@@ -47,7 +47,7 @@ partial class RoomManager
     {
         room.LeadDeadline = null;
         Battle battle = room.Battle = new Battle(data, room.Random,
-            CreateSide(room.Host, room.HostTeam!), CreateSide(room.Guest!, room.GuestTeam!));
+            CreateSide(room.Host, room.HostTeam!), CreateSide(room.Guest!, room.GuestTeam!)) { ExactLog = exactLog };
         battle.HostSide.Slots[0].Active = room.HostLead ?? 0;
         battle.GuestSide.Slots[0].Active = room.GuestLead ?? 0;
         battle.SendBattleState();
