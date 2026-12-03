@@ -8,6 +8,8 @@ class Program
 {
     static async Task Main(string[] args)
     {
+        Console.OutputEncoding = Encoding.UTF8;
+
         // 서버를 같은 PC에서 실행하면 기본값(루프백)을 사용하고,
         // 다른 PC의 서버라면 첫 번째 인자로 서버의 IPv4 주소를 전달한다
         string host = args.Length > 0 ? args[0] : "127.0.0.1";
