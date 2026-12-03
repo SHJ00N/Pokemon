@@ -1,0 +1,1005 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Posix 최종 발표 · Pokemon</title>
+<!--
+  게임서버프로그래밍 최종 발표 (2026-12-08). 인터넷 없이 열리는 HTML 발표자료.
+  그림과 시연 영상은 옆 폴더 Posix_최종발표_files/ 에 둔다. 영상 파일 이름: 시연영상.mp4
+  조작: → · Space · PageDown 다음 / ← · PageUp 이전 / Home · End / F 전체 화면 / N 발표 대본 / G 슬라이드 목록
+  PDF: Chrome에서 인쇄 → PDF로 저장 (용지는 자동으로 슬라이드 크기, 배경 그래픽 켜기)
+-->
+<style>
+:root {
+  --bg: #141518;
+  --bg-2: #1a1b1f;
+  --panel: #1f2025;
+  --panel-2: #27282e;
+  --line: #34353c;
+  --line-2: #45464e;
+  --ink: #f2f2f4;
+  --muted: #a9aab2;
+  --faint: #74757d;
+  --accent: #f4c542;
+  --accent-ink: #1d1806;
+  --red: #ef4148;
+  --blue: #5b8def;
+  --green: #3dbf7e;
+  --purple: #c58af9;
+  --orange: #f39a3d;
+  --cyan: #4fc3d9;
+  --f-body: "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
+  --f-mono: "D2Coding", "D2 Coding", Consolas, Menlo, "Courier New", monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #0b0c0e; overflow: hidden; }
+body { color: var(--ink); font-family: var(--f-body); word-break: keep-all; overflow-wrap: anywhere; -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; }
+
+/* ---------- 무대: 1920×1080 슬라이드를 창 크기에 맞춰 줄이거나 늘린다 ---------- */
+#stage { position: absolute; left: 50%; top: 50%; width: 1920px; height: 1080px; transform-origin: center center; }
+.slide { position: absolute; inset: 0; background: var(--bg); overflow: hidden; padding: 64px 96px 0;
+  opacity: 0; visibility: hidden; transition: opacity .3s ease, visibility 0s linear .3s; }
+.slide.active { opacity: 1; visibility: visible; transition: opacity .3s ease; }
+.slide::before { content: ""; position: absolute; inset: 0; pointer-events: none;
+  background-image: radial-gradient(circle, #24252a 1.2px, transparent 1.3px); background-size: 28px 28px; opacity: .55; }
+.slide > * { position: relative; }
+.notes { display: none; }
+
+/* 머리말 */
+.eyebrow { font: 700 22px/1 var(--f-mono); letter-spacing: .06em; color: var(--accent); }
+.sh h2 { font-size: 58px; line-height: 1.18; font-weight: 800; margin: 16px 0 0; letter-spacing: -.015em; }
+.sh .lead { font-size: 27px; line-height: 1.5; color: var(--muted); margin: 14px 0 0; max-width: 1560px; }
+.foot { position: absolute; left: 96px; right: 96px; bottom: 30px; display: flex; justify-content: space-between;
+  font: 500 17px/1 var(--f-mono); color: var(--faint); letter-spacing: .03em; }
+code, .mono { font-family: var(--f-mono); }
+code { font-size: .9em; background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; color: #ffe08a; }
+mark.todo { background: rgba(244,197,66,.14); color: var(--accent); outline: 2px dashed var(--accent); outline-offset: 3px; border-radius: 4px; padding: 0 8px; }
+
+/* ---------- 1. 표지 ---------- */
+.cover { display: grid; grid-template-columns: 760px 1fr; gap: 64px; align-items: center; padding-top: 0; padding-bottom: 40px; }
+.cover h1 { font-size: 168px; line-height: 1; font-weight: 900; margin: 34px 0 0; color: var(--accent); letter-spacing: -.02em;
+  text-shadow: 7px 7px 0 #2c5ad8; }
+.cover .sub { font-size: 42px; line-height: 1.35; font-weight: 700; margin: 34px 0 0; }
+.chips { list-style: none; margin: 34px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 12px; }
+.chips li { font: 600 20px/1 var(--f-mono); color: var(--muted); border: 1px solid var(--line-2); border-radius: 999px; padding: 10px 18px; }
+.team { margin-top: 44px; font-size: 28px; color: var(--ink); }
+.team b { color: var(--accent); margin-right: 14px; }
+.links { margin: 22px 0 0; display: grid; grid-template-columns: 140px 1fr; gap: 12px 10px; font-size: 24px; }
+.links dt { color: var(--faint); font-family: var(--f-mono); }
+.links dd { margin: 0; font-family: var(--f-mono); color: var(--ink); }
+.shot { margin: 0; }
+.shot img { display: block; width: 100%; border-radius: 14px; border: 1px solid var(--line-2); box-shadow: 0 30px 80px rgba(0,0,0,.55); }
+.shot figcaption { margin-top: 16px; font-size: 19px; color: var(--faint); }
+
+/* ---------- 2. 개요 ---------- */
+.ov { display: grid; grid-template-columns: 760px 1fr; gap: 72px; margin-top: 56px; }
+.stats { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-content: start; }
+.stat { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 22px 26px 20px; }
+.stat b { display: block; font-size: 64px; line-height: 1; font-weight: 800; letter-spacing: -.02em; }
+.stat b em { font-style: normal; font-size: 26px; font-weight: 700; color: var(--muted); margin-left: 8px; letter-spacing: 0; }
+.stat span { display: block; margin-top: 12px; font-size: 21px; color: var(--muted); line-height: 1.35; }
+.stat.hot { border-color: rgba(244,197,66,.55); background: linear-gradient(180deg, rgba(244,197,66,.10), rgba(244,197,66,.02)); }
+.stat.hot b { color: var(--accent); }
+.changes h3 { margin: 0 0 14px; font-size: 24px; color: var(--muted); font-weight: 700; }
+.chg { list-style: none; margin: 0; padding: 0; }
+.chg li { display: grid; grid-template-columns: 136px 240px 40px 1fr; align-items: center; gap: 0 10px; padding: 24px 0; border-top: 1px solid var(--line); font-size: 23px; line-height: 1.35; }
+.chg li:last-child { border-bottom: 1px solid var(--line); }
+.chg .k { font-weight: 800; }
+.chg .from { color: var(--faint); }
+.chg .ar { color: var(--faint); font-family: var(--f-mono); }
+.chg .to b { color: var(--accent); }
+.chg li.big { background: linear-gradient(90deg, rgba(244,197,66,.09), transparent 70%); }
+
+/* ---------- 3. 시연 ---------- */
+.demo { display: grid; grid-template-columns: 1216px 1fr; gap: 56px; margin-top: 40px; }
+.vbox { position: relative; width: 1216px; height: 684px; border-radius: 14px; overflow: hidden; border: 1px solid var(--line-2); background: #000; box-shadow: 0 30px 80px rgba(0,0,0,.5); }
+.vbox video, .vbox .poster { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+.vbox .poster { display: none; }
+.vbox .missing { position: absolute; inset: 0; display: none; place-content: center; text-align: center; gap: 14px; padding: 40px;
+  background: linear-gradient(rgba(12,12,14,.72), rgba(12,12,14,.86)), var(--poster) center/cover; }
+.vbox.no-video .missing { display: grid; }
+.vbox.no-video video { visibility: hidden; }
+.missing .big { font-size: 40px; font-weight: 800; }
+.missing p { margin: 0; font-size: 22px; color: var(--muted); line-height: 1.5; }
+.steps { list-style: none; margin: 0; padding: 0; counter-reset: s; }
+.steps li { counter-increment: s; display: grid; grid-template-columns: 52px 1fr; gap: 14px; padding: 16px 0; border-top: 1px solid var(--line); font-size: 23px; line-height: 1.4; }
+.steps li:last-child { border-bottom: 1px solid var(--line); }
+.steps li::before { content: counter(s, decimal-leading-zero); font: 700 20px/1.6 var(--f-mono); color: var(--accent); }
+.steps small { display: block; color: var(--faint); font-size: 18px; margin-top: 4px; }
+.side h3 { margin: 0 0 12px; font-size: 24px; color: var(--muted); }
+.side .yt { margin-top: 26px; font-size: 21px; color: var(--muted); line-height: 1.6; }
+
+/* ---------- 4. 게임 루프 보드 ---------- */
+.legend { position: absolute; right: 96px; top: 70px; display: flex; gap: 10px; }
+.legend span { display: inline-flex; align-items: center; gap: 8px; font-size: 18px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 7px 14px 7px 11px; }
+.legend i { width: 11px; height: 11px; border-radius: 50%; background: var(--c); }
+.board { position: absolute; left: 96px; top: 234px; width: 1728px; height: 744px; }
+.board svg { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
+.node { position: absolute; width: 240px; padding: 0; border: 0; background: none; cursor: zoom-in; text-align: left; }
+.node .nh { display: flex; align-items: center; gap: 8px; height: 30px; font-size: 17px; font-weight: 700; color: var(--ink); white-space: nowrap; }
+.node .num { flex: none; min-width: 26px; height: 22px; border-radius: 6px; display: grid; place-items: center; font: 700 14px/1 var(--f-mono); background: var(--c); color: #111; padding: 0 5px; }
+.node .tag { margin-left: auto; font: 600 14px/1 var(--f-mono); color: var(--c); border: 1px solid var(--c); border-radius: 999px; padding: 3px 8px; }
+.node .ni { display: block; width: 240px; height: 166px; border-radius: 8px; overflow: hidden; border: 1.5px solid var(--line-2); background: #1a1b1c; box-shadow: 0 10px 26px rgba(0,0,0,.45); transition: border-color .15s, transform .15s; }
+.node .ni img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.node:hover .ni, .node:focus-visible .ni { border-color: var(--c); transform: translateY(-2px); }
+.node:focus-visible { outline: none; }
+.node .live { position: absolute; right: 8px; bottom: 8px; font: 700 12px/1 var(--f-mono); color: #111; background: var(--accent); border-radius: 4px; padding: 3px 6px; }
+.elabel { position: absolute; transform: translate(-50%, -100%); font-size: 15px; line-height: 1.3; color: var(--muted); text-align: center; white-space: nowrap; background: var(--bg); padding: 1px 5px; border-radius: 4px; }
+.elabel.mid { transform: translate(-50%, -50%); }
+.elabel.left { transform: translate(0, -50%); text-align: left; }
+.elabel .m { font-family: var(--f-mono); color: #ffe08a; font-size: 14px; }
+.elabel.loop { color: var(--accent); }
+.board .note { position: absolute; font-size: 15px; color: var(--faint); }
+
+/* 크게 보기 (무대 안) */
+.lightbox { position: absolute; inset: 0; z-index: 50; display: none; background: rgba(9,9,11,.94); padding: 56px 72px; }
+.lightbox.open { display: grid; grid-template-columns: 1290px 1fr; gap: 48px; align-items: center; }
+.lightbox .lb-img { width: 1290px; height: 893px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line-2); background: #1a1b1c; }
+.lightbox .lb-img img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.lb-side .chip { display: inline-flex; align-items: center; gap: 8px; font-size: 18px; color: var(--muted); }
+.lb-side .chip i { width: 12px; height: 12px; border-radius: 50%; background: var(--c); }
+.lb-side h3 { margin: 14px 0 0; font-size: 40px; line-height: 1.25; }
+.lb-side p { margin: 18px 0 0; font-size: 23px; line-height: 1.6; color: var(--muted); }
+.lb-ctrl { margin-top: 28px; display: flex; align-items: center; gap: 10px; }
+.lb-ctrl button { background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 8px; padding: 8px 14px; font-size: 18px; cursor: pointer; }
+.lb-ctrl .count { font: 600 18px var(--f-mono); color: var(--muted); margin-left: 6px; }
+.lb-close { position: absolute; right: 40px; top: 32px; background: none; border: 1px solid var(--line-2); border-radius: 8px; padding: 6px 14px; font-size: 20px; color: var(--muted); cursor: pointer; }
+.lb-hint { margin-top: 22px; font-size: 17px; color: var(--faint); }
+
+/* ---------- 5. 제약사항 ---------- */
+.cons { display: grid; grid-template-columns: 1040px 1fr; gap: 48px; margin-top: 40px; }
+.code { margin: 0; background: #0f1012; border: 1px solid var(--line); border-radius: 14px; padding: 24px 28px; font: 400 21px/1.58 var(--f-mono); color: #d7d8dc; white-space: pre; overflow: hidden; }
+.code .c { color: #6f727b; }
+.code .k { color: #c58af9; }
+.code .t { color: #4fc3d9; }
+.code .f { color: #f4c542; }
+.code .s { color: #7ad69a; }
+.code .n { color: #f39a3d; }
+.code .hl { background: rgba(244,197,66,.13); border-radius: 4px; box-shadow: 0 0 0 3px rgba(244,197,66,.13); }
+.checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.checks li { display: grid; grid-template-columns: 44px 1fr; gap: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
+.checks .ok { width: 40px; height: 40px; border-radius: 50%; background: rgba(61,191,126,.16); color: var(--green); display: grid; place-items: center; font-size: 24px; font-weight: 900; }
+.checks b { font-size: 24px; }
+.checks span { display: block; margin-top: 5px; font-size: 19px; color: var(--muted); line-height: 1.45; }
+.log { margin: 16px 0 0; background: #0f1012; border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px; font: 400 15.5px/1.55 var(--f-mono); color: #b9bac0; white-space: pre; }
+.log .h { color: var(--faint); }
+.log .w { color: var(--accent); }
+
+/* ---------- 6. 구조 ---------- */
+.lane { position: absolute; left: 96px; width: 1728px; border: 1px solid var(--line); border-radius: 18px; background: rgba(31,32,37,.65); padding: 46px 24px 22px; }
+.lane .lt { position: absolute; left: 22px; top: 14px; font: 700 18px/1 var(--f-mono); letter-spacing: .04em; color: var(--c); }
+.lane .row { display: flex; align-items: center; gap: 0; }
+.box { flex: 1 1 0; min-width: 0; background: var(--panel-2); border: 1.5px solid var(--line-2); border-radius: 12px; padding: 14px 16px; text-align: center; }
+.box b { display: block; font-size: 22px; line-height: 1.3; }
+.box span { display: block; margin-top: 6px; font: 400 16px/1.4 var(--f-mono); color: var(--muted); }
+.box.key { border-color: var(--accent); background: rgba(244,197,66,.08); }
+.box.key b { color: var(--accent); }
+.arr { flex: none; width: 30px; height: 2px; background: var(--line-2); position: relative; margin: 0 4px; }
+.arr::after { content: ""; position: absolute; right: -2px; top: -5px; border-left: 9px solid var(--line-2); border-top: 6px solid transparent; border-bottom: 6px solid transparent; }
+.wire { position: absolute; width: 3px; background: var(--accent); }
+.wire::after { content: ""; position: absolute; left: -7px; border-left: 8.5px solid transparent; border-right: 8.5px solid transparent; }
+.wire.down::after { bottom: -2px; border-top: 13px solid var(--accent); }
+.wire.up::after { top: -2px; border-bottom: 13px solid var(--accent); }
+.wlabel { position: absolute; font-size: 21px; line-height: 1.4; }
+.wlabel .m { display: block; font: 400 18px/1.5 var(--f-mono); color: #ffe08a; }
+.facts { position: absolute; left: 96px; right: 96px; top: 828px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+.fact { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px 22px; }
+.fact b { display: block; font-size: 23px; }
+.fact span { display: block; margin-top: 8px; font-size: 19px; color: var(--muted); line-height: 1.5; }
+.fact .num { font: 800 26px/1.2 var(--f-body); color: var(--accent); }
+
+/* ---------- 7. 전투 엔진 ---------- */
+.eng { display: grid; grid-template-columns: 820px 1fr; gap: 60px; margin-top: 36px; }
+.tl { position: relative; padding-left: 64px; align-self: start; }
+.tl::before { content: ""; position: absolute; left: 21px; top: 26px; bottom: 150px; width: 3px; background: var(--line-2); }
+.tl .more { margin: 6px 0 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+.tl .more li { font-size: 20px; color: var(--muted); line-height: 1.5; padding-left: 30px; position: relative; }
+.tl .more li::before { content: "↺"; position: absolute; left: 0; color: var(--accent); font-weight: 700; }
+.st { position: relative; margin-bottom: 18px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px 22px; }
+.st::before { content: attr(data-n); position: absolute; left: -64px; top: 14px; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--bg); border: 2px solid var(--c, var(--line-2)); color: var(--c, var(--ink)); font: 800 22px/1 var(--f-mono); }
+.st h4 { margin: 0; font-size: 25px; }
+.st h4 .m { font-family: var(--f-mono); color: #ffe08a; font-weight: 700; margin-right: 10px; }
+.st p { margin: 6px 0 0; font-size: 20px; color: var(--muted); line-height: 1.5; }
+.st ol { margin: 10px 0 0; padding: 0; list-style: none; display: grid; grid-template-columns: 1fr; gap: 4px; counter-reset: r; }
+.st ol li { counter-increment: r; font-size: 20px; line-height: 1.45; color: var(--ink); display: grid; grid-template-columns: 34px 1fr; }
+.st ol li::before { content: counter(r); font: 700 16px/1.8 var(--f-mono); color: var(--accent); }
+.st.ends { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.st.ends div { background: var(--panel-2); border-radius: 10px; padding: 12px 14px; font-size: 19px; color: var(--muted); line-height: 1.45; }
+.st.ends div b { display: block; color: var(--ink); font-size: 20px; }
+.st.ends div .m { font-family: var(--f-mono); color: #ffe08a; }
+.loopback { position: absolute; left: -2px; bottom: 34px; font: 700 16px/1.3 var(--f-mono); color: var(--accent); writing-mode: vertical-rl; }
+.flipwrap { position: relative; max-width: 830px; }
+.flip { display: block; width: 100%; aspect-ratio: 2480 / 1716; border-radius: 12px; border: 1px solid var(--line-2); background: #1a1b1c; object-fit: cover; box-shadow: 0 24px 60px rgba(0,0,0,.5); }
+.flipbar { display: flex; gap: 5px; margin-top: 12px; max-width: 830px; }
+.flipbar i { flex: 1; height: 5px; border-radius: 3px; background: var(--line); }
+.flipbar i.on { background: var(--accent); }
+.cap { margin-top: 10px; font-size: 19px; color: var(--faint); }
+.pills { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.pills span { font-size: 20px; border: 1px solid var(--line-2); border-radius: 10px; padding: 8px 14px; color: var(--muted); background: var(--panel); }
+.pills span b { color: var(--ink); }
+
+/* ---------- 8. 문제와 해결 ---------- */
+.probs { display: grid; grid-template-columns: 1fr 1fr; gap: 26px; margin-top: 44px; }
+.prob { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 32px 34px 30px; display: grid; grid-template-rows: auto 1fr; }
+.prob h4 { margin: 0; font-size: 31px; line-height: 1.3; display: flex; gap: 14px; align-items: baseline; }
+.prob h4 .n { font: 800 24px/1 var(--f-mono); color: var(--accent); }
+.prob dl { margin: 22px 0 0; display: grid; grid-template-columns: 70px 1fr; gap: 14px 14px; font-size: 22.5px; line-height: 1.5; }
+.prob dt { color: var(--faint); font-weight: 700; }
+.prob dd { margin: 0; color: var(--muted); }
+.prob dd.res { color: var(--ink); }
+.prob dd.res b { color: var(--green); }
+.footnote { margin-top: 30px; font-size: 22px; color: var(--muted); }
+.footnote b { color: var(--ink); }
+
+/* ---------- 9. 협업 ---------- */
+.collab { display: grid; grid-template-columns: 920px 1fr; gap: 72px; margin-top: 50px; }
+.flow { display: flex; align-items: center; gap: 0; }
+.flow .fb { flex: none; background: var(--panel-2); border: 1.5px solid var(--line-2); border-radius: 12px; padding: 18px 20px; text-align: center; font-size: 23px; font-weight: 700; }
+.flow .fb span { display: block; margin-top: 6px; font: 400 16px/1.3 var(--f-mono); color: var(--muted); }
+.flow .fb.key { border-color: var(--accent); }
+.flow .arr { width: 26px; }
+.cards { display: grid; gap: 18px; margin-top: 34px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 22px 26px; }
+.card b { font-size: 25px; }
+.card p { margin: 8px 0 0; font-size: 21.5px; color: var(--muted); line-height: 1.55; }
+.roles h3 { margin: 0 0 6px; font-size: 24px; color: var(--muted); }
+.role { padding: 24px 0; border-bottom: 1px solid var(--line); }
+.role .top { display: flex; align-items: center; gap: 16px; }
+.role .name { font-size: 27px; font-weight: 800; width: 96px; }
+.role .bar { flex: 1; height: 14px; background: var(--panel-2); border-radius: 6px; overflow: hidden; }
+.role .bar i { display: block; height: 100%; background: var(--c); border-radius: 6px; }
+.role .cnt { font: 700 22px/1 var(--f-mono); color: var(--muted); width: 70px; text-align: right; }
+.role p { margin: 10px 0 0 112px; font-size: 20px; color: var(--muted); line-height: 1.5; }
+.roles small { display: block; margin-top: 16px; font-size: 18px; color: var(--faint); }
+.prtl { margin-top: 30px; }
+.prtl .hd { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 14px; }
+.prtl .hd b { font-size: 22px; color: var(--muted); font-weight: 700; }
+.prtl .lg { display: flex; gap: 22px; font-size: 17px; color: var(--muted); }
+.prtl .lg i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; background: var(--c); margin-right: 7px; vertical-align: -1px; }
+.prtl .row { display: flex; gap: 8px; align-items: stretch; }
+.prtl .pr { flex: 1 1 0; min-width: 0; background: var(--panel); border: 1px solid var(--line); border-top: 4px solid var(--c); border-radius: 10px; padding: 9px 8px 10px; text-align: center; }
+.prtl .pr .n { display: block; font: 700 19px/1.1 var(--f-mono); }
+.prtl .pr .t { display: block; margin-top: 6px; font-size: 16.5px; line-height: 1.2; white-space: nowrap; }
+.prtl .pr .d { display: block; margin-top: 6px; font: 400 14px/1 var(--f-mono); color: var(--faint); }
+.prtl .pr .c { display: block; margin-top: 4px; font-size: 14px; line-height: 1; color: var(--faint); }
+.prtl .pr.big .c { color: var(--accent); font-weight: 700; }
+.prtl .pr.big { background: var(--panel-2); }
+.prtl .mid { flex: none; width: 2px; margin: -46px 4px 0; background: repeating-linear-gradient(var(--accent) 0 6px, transparent 6px 11px); position: relative; }
+.prtl .mid span { position: absolute; top: 2px; left: 10px; white-space: nowrap; font: 700 16px/1 var(--f-mono); color: var(--accent); }
+
+/* ---------- 10. 회고 ---------- */
+.retro { display: grid; grid-template-columns: 760px 1fr; gap: 72px; margin-top: 50px; }
+.prog h3, .retro h3 { margin: 0 0 14px; font-size: 24px; color: var(--muted); }
+.pg { display: grid; grid-template-columns: 350px 1fr 68px; align-items: center; gap: 14px; padding: 12px 0; font-size: 22px; }
+.pg .bar { height: 12px; background: var(--panel-2); border-radius: 6px; overflow: hidden; }
+.pg .bar i { display: block; height: 100%; background: var(--green); border-radius: 6px; }
+.pg.part .bar i { background: var(--orange); }
+.pg.zero { color: var(--faint); }
+.pg .v { font: 700 18px/1 var(--f-mono); color: var(--muted); text-align: right; }
+.lesson { display: grid; grid-template-columns: 56px 1fr; gap: 14px; padding: 20px 0; border-top: 1px solid var(--line); }
+.lesson .i { font: 800 26px/1.2 var(--f-mono); color: var(--accent); }
+.lesson b { font-size: 26px; line-height: 1.35; }
+.lesson p { margin: 8px 0 0; font-size: 21px; color: var(--muted); line-height: 1.5; }
+.next { margin-top: 30px; display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.next h3 { grid-column: 1 / -1; margin: 0; }
+.extra { margin-top: 26px; display: grid; gap: 14px; }
+.extra div { background: rgba(61,191,126,.08); border: 1px solid rgba(61,191,126,.4); border-radius: 14px; padding: 16px 20px; font-size: 20px; color: var(--muted); line-height: 1.5; }
+.extra b { color: var(--ink); font-size: 22px; display: block; }
+.next div { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px 24px; }
+.next b { font-size: 24px; }
+.next p { margin: 8px 0 0; font-size: 20.5px; color: var(--muted); line-height: 1.5; }
+
+/* ---------- 11. 마무리 ---------- */
+.end { padding: 0; }
+.end .bgimg { position: absolute; right: 40px; top: 120px; width: 1100px; height: 761px; object-fit: cover; opacity: .62; border-radius: 12px;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 38%), linear-gradient(0deg, transparent 0%, #000 22%); -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(90deg, transparent 0%, #000 38%), linear-gradient(0deg, transparent 0%, #000 22%); mask-composite: intersect; }
+.end .inner { position: absolute; left: 96px; top: 210px; width: 980px; }
+.end h2 { font-size: 120px; line-height: 1.05; margin: 30px 0 0; font-weight: 900; letter-spacing: -.02em; }
+.end h2 span { color: var(--accent); }
+.end .q { margin-top: 24px; font-size: 36px; color: var(--muted); }
+.end .links { margin-top: 70px; }
+.end .src { position: absolute; left: 96px; bottom: 64px; right: 96px; font-size: 18px; color: var(--faint); line-height: 1.6; border-top: 1px solid var(--line); padding-top: 18px; }
+
+/* ---------- 화면 밖 조작부 ---------- */
+#hud { position: fixed; right: 18px; bottom: 16px; z-index: 100; display: flex; gap: 6px; align-items: center; opacity: 0; transition: opacity .3s; }
+body.show-hud #hud { opacity: 1; }
+#hud button { background: rgba(32,33,38,.9); border: 1px solid #3a3b42; border-radius: 8px; padding: 6px 12px; color: #ddd; font-size: 14px; cursor: pointer; }
+#hud .pos { font: 600 14px var(--f-mono); color: #bbb; padding: 0 6px; }
+#notes { position: fixed; left: 0; right: 0; bottom: 0; z-index: 90; max-height: 38vh; overflow: auto; display: none;
+  background: rgba(18,19,22,.97); border-top: 1px solid #3a3b42; padding: 16px 28px 22px; font-size: 18px; line-height: 1.7; color: #e6e6e8; }
+body.show-notes #notes { display: block; }
+#notes .nt { font: 700 13px var(--f-mono); color: var(--accent); letter-spacing: .05em; margin-bottom: 6px; }
+#grid { position: fixed; inset: 0; z-index: 95; display: none; background: rgba(10,10,12,.96); overflow: auto; padding: 32px; }
+body.show-grid #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 18px; align-content: start; }
+#grid button { background: #1f2025; border: 1px solid #3a3b42; border-radius: 10px; padding: 14px 16px; text-align: left; cursor: pointer; color: #ddd; font-size: 17px; }
+#grid button b { display: block; font: 700 14px var(--f-mono); color: var(--accent); margin-bottom: 6px; }
+#grid button.cur { border-color: var(--accent); }
+
+@media (prefers-reduced-motion: reduce) { .slide { transition: none; } }
+
+/* ---------- 인쇄(PDF): 슬라이드 한 장 = 한 쪽 ---------- */
+@page { size: 1920px 1080px; margin: 0; }
+@media print {
+  html, body { overflow: visible; height: auto; background: var(--bg); }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  #stage { position: static; transform: none !important; width: 1920px; height: auto; }
+  .slide { position: relative; opacity: 1; visibility: visible; width: 1920px; height: 1080px; break-after: page; page-break-after: always; transition: none; }
+  .slide:last-of-type { break-after: auto; page-break-after: auto; }
+  #hud, #notes, #grid, .lightbox { display: none !important; }
+  .vbox video { display: none; }
+  .vbox .poster { display: block; }
+  .vbox .missing { display: none !important; }
+}
+</style>
+</head>
+<body>
+<div id="stage">
+
+<!-- ======================= 1. 표지 ======================= -->
+<section class="slide cover" data-title="표지">
+  <div>
+    <div class="eyebrow">게임서버프로그래밍 · 최종 발표 · 2026.12.08</div>
+    <h1>Pokemon</h1>
+    <p class="sub">TCP 소켓으로 붙는<br>1:1 · 2:2 AI 콘솔 포켓몬 배틀</p>
+    <ul class="chips"><li>C# · .NET 10</li><li>raw TCP Socket</li><li>터미널 ANSI 24비트 색</li><li>SQLite</li></ul>
+    <div class="team"><b>팀 Posix</b>심형준 · 김영인 · 배성동 · 이상희</div>
+    <dl class="links">
+      <dt>GitHub</dt><dd>github.com/SHJ00N/Pokemon</dd>
+      <dt>시연 영상</dt><dd><mark class="todo">YouTube 링크 넣기</mark></dd>
+    </dl>
+  </div>
+  <figure class="shot">
+    <img src="Posix_최종발표_files/img/cover_vscode.jpg" alt="VS Code 통합 터미널에서 2:2 AI 대전 중인 클라이언트">
+    <figcaption>VS Code 통합 터미널에서 실행한 실제 클라이언트 · 2:2 AI 대전에서 기술의 대상을 고르는 화면</figcaption>
+  </figure>
+  <aside class="notes">안녕하세요, Posix 팀입니다. 저희는 C#으로 TCP 소켓을 직접 다뤄서, 두 사람이 서버에 접속해 1:1로 겨루거나 둘이 한 편이 되어 AI와 싸우는 콘솔 포켓몬 배틀을 만들었습니다. 개요와 시연, 게임 루프, 구조, 문제 해결, 협업, 회고 순서로 말씀드리겠습니다.</aside>
+</section>
+
+<!-- ======================= 2. 개요 ======================= -->
+<section class="slide" data-title="개요와 변경점">
+  <header class="sh">
+    <div class="eyebrow">01 · 개요와 중간 발표 이후 변경점</div>
+    <h2>서버가 판을 맡고, 클라이언트는 명령만 보낸다</h2>
+    <p class="lead">서버 프로세스 하나가 방·전투 규칙·제한시간을 모두 처리하고, 클라이언트는 입력을 명령 한 줄로 보낸 뒤 서버가 보낸 상태로 화면을 그린다.</p>
+  </header>
+  <div class="ov">
+    <div class="stats">
+      <div class="stat"><b>719<em>종</em></b><span>폼 740개 · 6세대(XY·ORAS) 기준 SQLite DB</span></div>
+      <div class="stat"><b>598<em>기술</em></b><span>능력치 변화·급소율 같은 효과까지 DB에서 읽음</span></div>
+      <div class="stat"><b>48<em>메가진화</em></b><span>리자몽·뮤츠는 X·Y 중에서 고름</span></div>
+      <div class="stat hot"><b>2<em>대전 모드</em></b><span>1:1 대전 · 둘이 한 편인 2:2 AI 협동</span></div>
+      <div class="stat"><b>12,000<em>줄</em></b><span>C# · 서버 35, 클라이언트 36, 공유 2개 파일</span></div>
+      <div class="stat"><b>408<em>항목</em></b><span>통합 테스트 18묶음 + 녹화 비교 13대본</span></div>
+    </div>
+    <div class="changes">
+      <h3>중간 발표 (11/12) → 최종 (12/08)</h3>
+      <ol class="chg">
+        <li class="big"><span class="k">대전</span><span class="from">1:1</span><span class="ar">→</span><span class="to"><b>1:1 + 2:2 AI 협동</b>, 연승 · 랭킹</span></li>
+        <li><span class="k">서버 구조</span><span class="from">방 관리 안의 전투 규칙</span><span class="ar">→</span><span class="to"><b>전투 엔진(Battle) 분리</b></span></li>
+        <li><span class="k">데이터</span><span class="from">전국도감 1~1025</span><span class="ar">→</span><span class="to"><b>6세대 기준</b> 1~721번 · 메가진화</span></li>
+        <li><span class="k">팀 선택</span><span class="from">60초, 번호로 고름</span><span class="ar">→</span><span class="to"><b>5분</b> · 검색 · 쪽 나누기 · 파티 저장</span></li>
+        <li><span class="k">전투 시작</span><span class="from">팀 선택 직후</span><span class="ar">→</span><span class="to"><b>팀 미리보기 후 선봉 선택</b></span></li>
+        <li><span class="k">시간 초과</span><span class="from">그 턴 쉼, 두 번째 패배</span><span class="ar">→</span><span class="to">쓸 수 있는 기술 <b>자동 선택</b></span></li>
+      </ol>
+    </div>
+  </div>
+  <aside class="notes">먼저 개요입니다. 서버 하나가 방과 전투 규칙, 제한시간을 모두 맡고, 클라이언트는 입력을 명령 한 줄로 보내고 서버가 보낸 상태대로 화면을 그립니다. 데이터는 6세대 기준으로 포켓몬 719종, 기술 598개, 메가진화 48폼이고, 코드는 C# 약 만 2천 줄입니다.
+중간 발표 이후 가장 큰 변화는 오른쪽 첫 줄, 둘이 한 편이 되어 AI와 싸우는 2:2 협동 대전과 연승 랭킹입니다. 이걸 넣으려고 전투 규칙을 엔진으로 떼어 냈습니다. 또 팀 선택을 5분으로 늘려 검색과 파티 저장을 더했고, 팀 미리보기 뒤 선봉을 고르게 했으며, 시간 초과 때는 기술을 자동으로 고릅니다.</aside>
+</section>
+
+<!-- ======================= 3. 시연 ======================= -->
+<section class="slide" data-title="시연 영상">
+  <header class="sh">
+    <div class="eyebrow">02 · 시연</div>
+    <h2>시연 영상</h2>
+  </header>
+  <div class="demo">
+    <div class="vbox" id="vbox" style="--poster: url('Posix_최종발표_files/img/full_33_double_turn1_08.jpg')">
+      <video id="demo" src="Posix_최종발표_files/시연영상.mp4" poster="Posix_최종발표_files/img/full_33_double_turn1_08.jpg" controls preload="metadata" playsinline></video>
+      <img class="poster" src="Posix_최종발표_files/img/full_33_double_turn1_08.jpg" alt="">
+      <div class="missing">
+        <div class="big">시연 영상 자리</div>
+        <p><span class="mono">Posix_최종발표_files/시연영상.mp4</span> 파일을 넣으면<br>이 자리에서 바로 재생됩니다. (Space로 재생 · 멈춤)</p>
+      </div>
+    </div>
+    <div class="side">
+      <h3>영상 순서</h3>
+      <ol class="steps">
+        <li><div>접속 · 닉네임 · 로비<small>서버 1개, 클라이언트 2개</small></div></li>
+        <li><div>방 만들기 · 준비<small>둘 다 준비하면 팀 선택</small></div></li>
+        <li><div>팀 선택 · 미리보기<small>이름 · 폼 번호 검색, 선봉 고르기</small></div></li>
+        <li><div>1:1 전투<small>메가진화 X/Y, 교체, 승리</small></div></li>
+        <li><div>2:2 AI 대전<small>메가진화, 범위 기술, 연승 랭킹</small></div></li>
+      </ol>
+      <div class="yt">영상이 재생되지 않으면<br>YouTube: <mark class="todo">링크 넣기</mark></div>
+    </div>
+  </div>
+  <aside class="notes">시연 영상으로 실제 플레이를 보여 드리겠습니다. 모두 VS Code 터미널에서 실제 클라이언트를 실행한 화면이고, 서버 하나에 클라이언트 둘이 접속합니다. (영상 재생, Space로 재생과 멈춤)</aside>
+</section>
+
+<!-- ======================= 4. 게임 루프 ======================= -->
+<section class="slide" data-title="게임 루프" id="s-loop">
+  <header class="sh">
+    <div class="eyebrow">03 · 게임 루프</div>
+    <h2>화면은 서버 메시지가 올 때만 넘어간다</h2>
+    <p class="lead" style="font-size:23px">현재 빌드를 VS Code 터미널에서 실행한 실제 캡처 · 카드를 누르면 크게 보기 · 턴 연출 카드는 0.5초 간격 연속 캡처</p>
+  </header>
+  <div class="legend">
+    <span style="--c:var(--blue)"><i></i>로비·방</span>
+    <span style="--c:var(--green)"><i></i>팀 선택</span>
+    <span style="--c:var(--accent)"><i></i>미리보기</span>
+    <span style="--c:var(--red)"><i></i>전투</span>
+    <span style="--c:var(--purple)"><i></i>결과</span>
+  </div>
+  <div class="board" id="board"></div>
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="크게 보기">
+    <div class="lb-img"><img id="lb-img" alt=""></div>
+    <div class="lb-side">
+      <span class="chip" id="lb-stage"><i></i><span></span></span>
+      <h3 id="lb-title"></h3>
+      <p id="lb-note"></p>
+      <div class="lb-ctrl" id="lb-ctrl"><button id="lb-prev">◀</button><button id="lb-play">일시정지</button><button id="lb-next">▶</button><span class="count" id="lb-count"></span></div>
+      <div class="lb-hint">Esc 닫기 · ← → 연속 캡처 넘기기</div>
+    </div>
+    <button class="lb-close" id="lb-close">닫기 ✕</button>
+  </div>
+  <aside class="notes">방금 본 흐름을 화면 단위로 정리하면 이렇습니다. 윗줄이 로비에서 팀 선택과 미리보기까지, 가운데 줄이 1:1 전투, 아랫줄이 2:2 AI 대전입니다. 화살표 위 글자는 누른 키나 서버 메시지인데, 화면은 서버 메시지를 받았을 때만 넘어갑니다.
+전투는 행동 선택, 기술 선택, 턴 연출을 반복하는 루프이고, 한쪽이 모두 쓰러지면 결과로 갑니다. 1:1은 재도전하면 팀 선택부터 다시 하고, 2:2는 이기면 진행하기로 회복한 뒤 다음 AI와 이어서 싸워 연승을 쌓습니다.</aside>
+</section>
+
+<!-- ======================= 5. 제약사항 ======================= -->
+<section class="slide" data-title="제약사항">
+  <header class="sh">
+    <div class="eyebrow">04 · 제약사항 충족</div>
+    <h2>게임 · 직접 소켓 · C# · 터미널, 네 가지 모두 충족</h2>
+  </header>
+  <div class="cons">
+<pre class="code"><span class="c">// Server/Program.cs — 소켓을 직접 만들어 접속을 받는다</span>
+<span class="k">using</span> <span class="t">Socket</span> server = <span class="k">new</span> <span class="t">Socket</span>(<span class="t">AddressFamily</span>.InterNetwork,
+                                 <span class="t">SocketType</span>.Stream, <span class="t">ProtocolType</span>.Tcp);
+<span class="hl">server.<span class="f">Bind</span>(localEndPoint);  server.<span class="f">Listen</span>(<span class="n">20</span>);</span>
+<span class="k">while</span> (<span class="k">true</span>) {
+    <span class="t">Socket</span> client = <span class="k">await</span> server.<span class="f hl">AcceptAsync</span>();
+    <span class="k">var</span> session = <span class="k">new</span> <span class="t">ClientSession</span>(client, rooms);
+    _ = <span class="f">HandleClientAsync</span>(session);   <span class="c">// 접속마다 Task 하나</span>
+}
+<span class="c">// Server/scripts/ClientSession.cs — 줄바꿈까지 모아 명령 하나로 (발췌)</span>
+<span class="k">int</span> received = <span class="k">await</span> socket.<span class="f hl">ReceiveAsync</span>(buffer.<span class="f">AsMemory</span>(), <span class="t">SocketFlags</span>.None);
+<span class="k">if</span> (value == (<span class="k">byte</span>)<span class="s">'\n'</span>) {
+    <span class="k">string</span> command = <span class="t">Encoding</span>.UTF8.<span class="f">GetString</span>(line, <span class="n">0</span>, length).<span class="f">TrimEnd</span>(<span class="s">'\r'</span>);  …
+} <span class="k">else</span> {
+    <span class="k">if</span> (length == MaxCommandBytes) <span class="k">return</span>;   <span class="c">// 256바이트를 넘으면 끊는다</span>
+    line[length++] = value;
+}
+<span class="c">// 보낼 때는 큐(최대 64개)에 넣기만 하고, 송신 루프가 끝까지 보낸다</span>
+<span class="k">int</span> count = <span class="k">await</span> socket.<span class="f hl">SendAsync</span>(bytes.<span class="f">AsMemory</span>(sent), <span class="t">SocketFlags</span>.None);</pre>
+    <div>
+      <ul class="checks">
+        <li><span class="ok">✓</span><div><b>게임 기반</b><span>1:1 · 2:2 AI 턴제 배틀. 승패 · 재도전 · 연승 · 랭킹</span></div></li>
+        <li><span class="ok">✓</span><div><b>직접 소켓 사용</b><span>Bind · Listen · Accept · Receive · Send를 직접 호출하고, 메시지 경계 · 크기 제한 · 송신 큐를 직접 구현</span></div></li>
+        <li><span class="ok">✓</span><div><b>C# 기반</b><span>서버 · 클라이언트 · 공유 프로토콜 모두 C# (net10.0). NuGet은 SQLite용 1개</span></div></li>
+        <li><span class="ok">✓</span><div><b>터미널 기반</b><span>콘솔 출력과 ANSI 이스케이프(24비트 색 · 커서 이동)로 화면을 그림</span></div></li>
+      </ul>
+<pre class="log"><span class="h"># 서버 실행 기록 (시연 캡처 때)</span>
+클라이언트 접속 대기 중... 포트: 5400
+127.0.0.1:53447: 접속 / 현재 1명
+127.0.0.1:53448: 접속 / 현재 2명
+방 1000 생성: Posix (127.0.0.1:53447)
+방 1000 입장: Rival (127.0.0.1:53448)
+방 1000 전투 종료 (항복: Rival)
+<span class="w">방 1001 2:2 전투 종료 (연승 1)</span></pre>
+    </div>
+  </div>
+  <aside class="notes">과목 제약 네 가지는 모두 충족합니다. 왼쪽이 실제 서버 코드입니다. 소켓을 직접 만들어 Bind와 Listen 뒤 AcceptAsync로 접속을 받고, 접속마다 세션과 Task를 하나씩 만듭니다. TCP는 메시지 경계가 없어서 받은 바이트를 줄바꿈까지 모아 명령 하나로 자르고, 256바이트를 넘으면 연결을 끊습니다. 보낼 때는 큐에 넣고 송신 루프가 SendAsync로 보냅니다. 오른쪽 아래는 시연 캡처 때의 실제 서버 기록입니다.</aside>
+</section>
+
+<!-- ======================= 6. 구조 ======================= -->
+<section class="slide" data-title="시스템 구조">
+  <header class="sh">
+    <div class="eyebrow">05 · 시스템 구조</div>
+    <h2>상태를 바꾸는 곳은 한 군데뿐</h2>
+    <p class="lead">클라이언트는 이벤트 루프 하나, 서버는 방 관리자의 잠금 하나 안에서만 상태가 바뀐다. 그래서 출력이 섞이거나 방이 동시에 바뀌지 않는다.</p>
+  </header>
+  <div class="lane" style="top:322px; --c:var(--cyan)">
+    <div class="lt">클라이언트 · 플레이어마다 1개</div>
+    <div class="row">
+      <div class="box"><b>입력 · 수신 · 타이머</b><span>Task 여러 개</span></div><i class="arr"></i>
+      <div class="box"><b>이벤트 큐</b><span>Channel&lt;ClientEvent&gt;</span></div><i class="arr"></i>
+      <div class="box key"><b>이벤트 루프</b><span>소비자 하나</span></div><i class="arr"></i>
+      <div class="box"><b>현재 화면 상태</b><span>로비 · 팀 · 전투 …</span></div><i class="arr"></i>
+      <div class="box"><b>렌더러 → 터미널</b><span>ANSI 24비트 색</span></div>
+    </div>
+  </div>
+  <div class="wire down" style="left:560px; top:478px; height:112px"></div>
+  <div class="wlabel" style="left:584px; top:492px">명령 한 줄 (C→S)<span class="m">USE_MOVE 1 TARGET 2</span></div>
+  <div class="wire up" style="left:1150px; top:478px; height:112px"></div>
+  <div class="wlabel" style="left:1174px; top:492px">상태 · 통지 (S→C)<span class="m">DOUBLE_STATE {JSON} · BATTLE_LOG</span></div>
+  <div class="lane" style="top:592px; --c:var(--red)">
+    <div class="lt">서버 · 프로세스 1개</div>
+    <div class="row">
+      <div class="box"><b>Socket</b><span>Bind · Listen · Accept</span></div><i class="arr"></i>
+      <div class="box"><b>ClientSession</b><span>줄 단위 수신</span></div><i class="arr"></i>
+      <div class="box"><b>상태 객체</b><span>HandleCommand</span></div><i class="arr"></i>
+      <div class="box key"><b>RoomManager</b><span>잠금 1개</span></div><i class="arr"></i>
+      <div class="box"><b>Battle 엔진</b><span>1:1 · 2:2</span></div><i class="arr"></i>
+      <div class="box"><b>송신 큐</b><span>SendAsync</span></div>
+    </div>
+  </div>
+  <div class="facts">
+    <div class="fact"><b>줄 단위 텍스트 프로토콜</b><span><code>&lt;명령&gt; [인자] [JSON]</code> 한 줄, 클라이언트 → 서버 최대 256바이트. 명령·응답 41종은 README에 정리</span></div>
+    <div class="fact"><b>포켓몬 목록 압축</b><span><span class="num">452,296B → 54,825B</span>JSON을 Brotli 압축 · Base64로 −88%, 접속 때 한 번</span></div>
+    <div class="fact"><b>전체 클래스 다이어그램</b><span>109개 형식(서버 30 · 클라이언트 61 · 공유 18)<br><code>docs/class-diagram.md</code></span></div>
+  </div>
+  <aside class="notes">구조의 핵심은 상태를 바꾸는 곳이 한 군데뿐이라는 것입니다. 클라이언트는 입력, 수신, 타이머가 이벤트를 큐에 넣기만 하고, 이벤트 루프 하나가 꺼내 현재 화면에 넘깁니다. 그래서 메뉴와 서버 메시지가 섞이지 않습니다. 서버는 방과 전투를 잠금 하나 안에서만 바꾸고, 응답은 송신 큐로 내보내 잠금 안에서 네트워크를 기다리지 않습니다. 접속 때 보내는 포켓몬 목록은 Brotli로 압축해 88%를 줄였습니다.</aside>
+</section>
+
+<!-- ======================= 7. 전투 엔진 ======================= -->
+<section class="slide" data-title="전투 엔진과 2:2">
+  <header class="sh">
+    <div class="eyebrow">06 · 전투 엔진과 2:2 AI 대전</div>
+    <h2>1:1과 2:2가 같은 전투 엔진을 쓴다</h2>
+    <p class="lead">방 관리 코드 안에 있던 전투 규칙을 Battle 엔진(partial 13개 파일)으로 떼어 내고, 2:2는 편마다 자리를 둘로 늘렸다.</p>
+  </header>
+  <div class="eng">
+    <div class="tl">
+      <div class="st" data-n="1" style="--c:var(--accent)"><h4><span class="m">CHOOSE_ACTION</span>모든 자리의 행동을 모은다</h4><p>60초 안에 기술 · 교체 · 항복. 넘기면 쓸 수 있는 기술을 자동으로 고른다.</p></div>
+      <div class="st" data-n="2" style="--c:var(--red)"><h4><span class="m">Battle.ResolveTurn</span>한 번에 처리한다</h4>
+        <ol><li>교체 · 설치기 피해 (따라가때리기는 교체 전에)</li><li>순서: 우선도 → 스피드(트릭룸이면 느린 쪽) → 무작위</li><li>메가진화</li><li>기술: 명중 → 급소 · 데미지 → 추가 효과</li><li>턴 끝: 날씨 · 상태이상 · 필드</li></ol></div>
+      <div class="st ends" data-n="3" style="--c:var(--purple)">
+        <div><b>한 편 전멸</b><span class="m">BATTLE_END</span> WIN · LOSE · DRAW</div>
+        <div><b>쓰러진 자리</b><span class="m">CHOOSE_SWITCH</span> 교체 후 1로</div>
+      </div>
+      <ul class="more">
+        <li>유턴처럼 턴 도중에 교체를 골라야 하면 그 자리에서 멈췄다가 이어 간다.</li>
+        <li>제한시간은 작업 하나가 250ms마다 잠금 안에서 모든 방의 마감 시각을 확인한다.</li>
+      </ul>
+    </div>
+    <div>
+      <div class="flipwrap"><img class="flip" id="flip-eng" data-base="33_double_turn1" data-count="14" data-kind="full" src="Posix_최종발표_files/img/full_33_double_turn1_08.jpg" alt="2:2 첫 턴 연출 연속 캡처"></div>
+      <div class="flipbar" id="flipbar-eng"></div>
+      <div class="cap">2:2 첫 턴 연출 (0.5초 간격 실제 캡처) · 아래가 나와 팀원, 위가 AI 둘</div>
+      <div class="pills">
+        <span><b>단일 대상</b> → <code>TARGET 1~3</code>으로 고름</span>
+        <span><b>다중 대상</b> → DB 대상 정보대로</span>
+        <span><b>AI</b> 최종 진화체 6마리 · 무작위 행동</span>
+        <span><b>승리</b> 연승 +1 → 회복 후 다음 AI</span>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">2:2를 넣으면서 가장 큰 작업이 전투 엔진 분리였습니다. 원래 전투 규칙이 방 관리 코드 안에 상대는 하나라는 전제로 들어 있었는데, 이걸 Battle 엔진으로 떼어 1:1과 2:2가 같은 규칙을 씁니다.
+한 턴은 모든 자리의 행동이 모이면 한 번에 처리합니다. 교체를 먼저 하고, 우선도와 스피드 순으로 메가진화와 기술을 처리한 뒤 턴 끝 효과를 적용합니다. 2:2에서는 단일 대상 기술의 대상을 고르고, AI는 지금은 무작위로 행동합니다.</aside>
+</section>
+
+<!-- ======================= 8. 문제와 해결 ======================= -->
+<section class="slide" data-title="문제와 해결">
+  <header class="sh">
+    <div class="eyebrow">07 · 기술적 문제와 해결</div>
+    <h2>고정 시드로 재현하고, 녹화 비교로 확인한다</h2>
+  </header>
+  <div class="probs">
+    <div class="prob"><h4><span class="n">01</span>전투 규칙이 1:1 코드에 섞여 있었다</h4>
+      <dl><dt>원인</dt><dd>규칙 약 4,000줄이 방 관리 코드 안에 “상대는 하나”를 전제로 들어 있었다.</dd>
+      <dt>해결</dt><dd><code>Battle/</code> 엔진으로 떼어 1:1 · 2:2가 같이 쓴다. 옮기기 전에 1:1 대전 13개를 녹화했다.</dd>
+      <dt>결과</dt><dd class="res">옮긴 뒤 서버 메시지가 <b>한 글자도 다르지 않음</b>을 확인</dd></dl></div>
+    <div class="prob"><h4><span class="n">02</span>손으로는 회귀를 잡을 수 없었다</h4>
+      <dl><dt>원인</dt><dd>기술 598개와 날씨 · 필드가 얽히고, 난수 때문에 같은 상황을 다시 만들기 어려웠다.</dd>
+      <dt>해결</dt><dd>서버에 <code>--seed</code> · <code>--action-seconds</code>를 더하고 <code>run_all.py</code> 하나로 묶었다.</dd>
+      <dt>결과</dt><dd class="res"><b>408항목 + 녹화 비교 13대본</b>을 명령 한 줄로 몇 분 안에</dd></dl></div>
+    <div class="prob"><h4><span class="n">03</span>좁은 창에서 클라이언트가 죽었다</h4>
+      <dl><dt>원인</dt><dd>창 밖 좌표로 커서를 옮기거나, 그리는 중에 창 크기가 바뀌면 예외가 났다.</dd>
+      <dt>해결</dt><dd>창 밖 글자는 잘라 그리고, 커서 예외는 그 화면만 건너뛴다.</dd>
+      <dt>결과</dt><dd class="res">죽지 않고, 너무 작으면 <b>창을 늘려 달라고 안내</b></dd></dl></div>
+    <div class="prob"><h4><span class="n">04</span>화면 기능을 넣자 테스트 5묶음이 실패했다</h4>
+      <dl><dt>원인</dt><dd>선봉 단계가 생겼는데 테스트는 바로 전투를 기다렸고, 상대 데미지가 %로 바뀌었다.</dd>
+      <dt>해결</dt><dd>테스트에 <code>LEAD 1</code>을, 서버에 <code>--exact-log</code>를 더했다.</dd>
+      <dt>결과</dt><dd class="res">바뀐 줄만 확인하고 녹화 기준을 다시 만들어 <b>모두 통과</b></dd></dl></div>
+  </div>
+  <p class="footnote">중간 발표의 세 문제(출력 섞임 · 메시지 경계 · 방 동시 접근)는 2:2에도 같은 방법(<b>단일 처리 루프 · 줄 단위 256바이트 · 잠금 하나 + 송신 큐</b>)을 쓴다.</p>
+  <aside class="notes">구현하면서 부딪힌 문제 네 가지입니다. 첫째, 엔진을 옮기면서 1:1이 깨지면 안 됐습니다. 옮기기 전에 1:1 대전 13개를 녹화해 두고, 옮긴 뒤 같은 시드로 돌려 서버 메시지가 한 글자도 다르지 않음을 확인했습니다. 둘째, 기술이 598개라 손으로는 회귀를 잡을 수 없어서, 시드와 제한시간 옵션을 더하고 명령 한 줄로 408항목을 돌리게 했습니다. 셋째, 창이 좁으면 클라이언트가 죽던 문제는 잘라 그리기로 막았고, 넷째, 선봉 단계를 넣고 깨진 테스트는 바뀐 줄을 확인한 뒤 기준을 다시 만들었습니다.</aside>
+</section>
+
+<!-- ======================= 9. 협업 ======================= -->
+<section class="slide" data-title="팀 협업">
+  <header class="sh">
+    <div class="eyebrow">08 · 팀 협업 및 관리</div>
+    <h2>브랜치 → PR → 테스트 통과 → main</h2>
+  </header>
+  <div class="collab">
+    <div>
+      <div class="flow">
+        <div class="fb">개인 브랜치<span>사람마다</span></div><i class="arr"></i>
+        <div class="fb">PR 18개<span>#1 ~ #18</span></div><i class="arr"></i>
+        <div class="fb key">run_all.py --replay<span>전투 코드 변경 시</span></div><i class="arr"></i>
+        <div class="fb">main<span>병합</span></div>
+      </div>
+      <div class="cards">
+        <div class="card"><b>README = 프로토콜 문서</b><p>명령 · 응답과 테스트 방법을 기능과 함께 고쳐, 다른 사람의 브랜치를 받아도 무엇이 바뀌었는지 바로 안다.</p></div>
+        <div class="card"><b>큰 변경은 설계 문서 먼저</b><p>엔진 분리 · 2:2처럼 큰 작업은 <code>docs/design/</code>에 먼저 쓰고 시작했다. 소통은 카카오톡 · PR · 대면 회의.</p></div>
+        <div class="card"><b>AI 도구</b><p>데이터 가공 · 문서 · 테스트 스크립트 · 코드 리뷰에 썼고, 규칙 · 설계 결정과 최종 검증은 팀원이 했다.</p></div>
+      </div>
+    </div>
+    <div class="roles">
+      <h3>역할과 커밋</h3>
+      <div class="role" style="--c:var(--blue)"><div class="top"><span class="name">심형준</span><span class="bar"><i style="width:48%"></i></span><span class="cnt">16</span></div>
+        <p>통신 · 세션, 이벤트 구조 · 렌더링, 사운드, 전투 · 더블 배틀 연출, 메가진화 X·Y</p></div>
+      <div class="role" style="--c:var(--red)"><div class="top"><span class="name">김영인</span><span class="bar"><i style="width:100%"></i></span><span class="cnt">33</span></div>
+        <p>전투 규칙 · 6세대 기술, 엔진 분리, 테스트 자동화 · 녹화 비교, 2:2 AI 대전 · 랭킹</p></div>
+      <div class="role" style="--c:var(--green)"><div class="top"><span class="name">배성동</span><span class="bar"><i style="width:6%"></i></span><span class="cnt">2</span></div>
+        <p>테스트 · 버그 찾기, 기술 이펙트 · 대기 동작 연출</p></div>
+      <div class="role" style="--c:var(--purple)"><div class="top"><span class="name">이상희</span><span class="bar"><i style="width:64%"></i></span><span class="cnt">21</span></div>
+        <p>macOS 실행, 방 · 항복 · 재도전 · 제한시간, 목록 압축, 팀 선택 · 미리보기 · 파티 저장, 보고서</p></div>
+      <small>커밋은 병합 커밋을 뺀 main 기준 72개 (12/03)</small>
+    </div>
+  </div>
+  <div class="prtl">
+    <div class="hd"><b>PR 병합 순서 (11/03 – 12/03) · 노란 숫자 = 커밋 8개 이상</b>
+      <div class="lg"><span style="--c:var(--blue)"><i></i>심형준</span><span style="--c:var(--red)"><i></i>김영인</span><span style="--c:var(--green)"><i></i>배성동</span><span style="--c:var(--purple)"><i></i>이상희</span></div></div>
+    <div class="row">
+      <div class="pr" style="--c:var(--green)"><span class="n">#1</span><span class="t">시작</span><span class="d">11/03</span><span class="c">커밋 1</span></div>
+      <div class="pr" style="--c:var(--blue)"><span class="n">#2</span><span class="t">사운드</span><span class="d">11/04</span><span class="c">커밋 1</span></div>
+      <div class="pr" style="--c:var(--red)"><span class="n">#3</span><span class="t">전투 순서</span><span class="d">11/05</span><span class="c">커밋 3</span></div>
+      <div class="pr big" style="--c:var(--purple)"><span class="n">#4</span><span class="t">DB·압축</span><span class="d">11/10</span><span class="c">커밋 8</span></div>
+      <div class="pr" style="--c:var(--green)"><span class="n">#5</span><span class="t">이펙트</span><span class="d">11/10</span><span class="c">커밋 1</span></div>
+      <div class="pr" style="--c:var(--blue)"><span class="n">#6</span><span class="t">연출·랜덤</span><span class="d">11/11</span><span class="c">커밋 1</span></div>
+      <div class="mid"><span>11/12 중간 발표</span></div>
+      <div class="pr" style="--c:var(--blue)"><span class="n">#7</span><span class="t">효과음</span><span class="d">11/13</span><span class="c">커밋 3</span></div>
+      <div class="pr" style="--c:var(--red)"><span class="n">#8</span><span class="t">6세대 기술</span><span class="d">11/13</span><span class="c">커밋 1</span></div>
+      <div class="pr" style="--c:var(--blue)"><span class="n">#9</span><span class="t">연출 추가</span><span class="d">11/22</span><span class="c">커밋 1</span></div>
+      <div class="pr" style="--c:var(--blue)"><span class="n">#10</span><span class="t">필드·날씨</span><span class="d">11/22</span><span class="c">커밋 1</span></div>
+      <div class="pr" style="--c:var(--blue)"><span class="n">#11</span><span class="t">메가 X·Y</span><span class="d">11/25</span><span class="c">커밋 1</span></div>
+      <div class="pr" style="--c:var(--purple)"><span class="n">#12</span><span class="t">README</span><span class="d">11/30</span><span class="c">커밋 2</span></div>
+      <div class="pr" style="--c:var(--purple)"><span class="n">#13</span><span class="t">버그 수정</span><span class="d">12/01</span><span class="c">커밋 1</span></div>
+      <div class="pr big" style="--c:var(--red)"><span class="n">#14</span><span class="t">2:2·랭킹</span><span class="d">12/01</span><span class="c">커밋 27</span></div>
+      <div class="pr big" style="--c:var(--purple)"><span class="n">#15</span><span class="t">미리보기</span><span class="d">12/01</span><span class="c">커밋 9</span></div>
+      <div class="pr" style="--c:var(--red)"><span class="n">#16</span><span class="t">색 구분</span><span class="d">12/02</span><span class="c">커밋 2</span></div>
+      <div class="pr" style="--c:var(--blue)"><span class="n">#17</span><span class="t">더블 연출</span><span class="d">12/02</span><span class="c">커밋 1</span></div>
+      <div class="pr" style="--c:var(--blue)"><span class="n">#18</span><span class="t">인코딩</span><span class="d">12/03</span><span class="c">커밋 1</span></div>
+    </div>
+  </div>
+  <aside class="notes">협업은 각자 브랜치에서 작업해 PR로 합쳤고, 12월 3일까지 18개 PR을 main에 병합했습니다. 아래 줄이 병합 순서인데, 중간 발표 뒤 12월 1일부터 사흘 동안 2:2와 팀 미리보기 같은 큰 PR이 몰렸습니다. 전투 코드를 크게 바꾼 PR은 녹화 비교까지 통과한 뒤에 합쳤습니다. README를 프로토콜 문서로 유지해 기능과 함께 고쳤고, 큰 변경은 설계 문서를 먼저 썼습니다. 역할은 오른쪽과 같습니다. AI 도구는 데이터 가공과 문서, 테스트 스크립트, 코드 리뷰에 썼고, 규칙과 설계 결정, 최종 검증은 직접 했습니다.</aside>
+</section>
+
+<!-- ======================= 10. 회고 ======================= -->
+<section class="slide" data-title="회고와 향후 계획">
+  <header class="sh">
+    <div class="eyebrow">09 · 진척도 · 회고 · 향후 계획</div>
+    <h2>계획한 기능은 특성 · 지닌 도구를 빼고 모두 끝냈다</h2>
+  </header>
+  <div class="retro">
+    <div class="prog">
+      <h3>진척도 (12/03)</h3>
+      <div class="pg"><span>통신 · 세션 · 방 · 제한시간</span><span class="bar"><i style="width:100%"></i></span><span class="v">100%</span></div>
+      <div class="pg"><span>1:1 전투 규칙 (기술 598개)</span><span class="bar"><i style="width:100%"></i></span><span class="v">100%</span></div>
+      <div class="pg"><span>메가진화 48폼</span><span class="bar"><i style="width:100%"></i></span><span class="v">100%</span></div>
+      <div class="pg part"><span>2:2 AI 대전 (AI 판단은 무작위)</span><span class="bar"><i style="width:90%"></i></span><span class="v">90%</span></div>
+      <div class="pg"><span>클라이언트 화면 · 연출 · 소리</span><span class="bar"><i style="width:100%"></i></span><span class="v">100%</span></div>
+      <div class="pg"><span>자동 테스트 · 녹화 비교</span><span class="bar"><i style="width:100%"></i></span><span class="v">100%</span></div>
+      <div class="pg zero"><span>특성 · 지닌 도구</span><span class="bar"><i style="width:0"></i></span><span class="v">0%</span></div>
+      <div class="extra">
+        <div><b>계획에 없던 것을 더했다</b>2:2 AI 대전 · 연승 랭킹, 통합 테스트 자동화와 녹화 비교</div>
+        <div><b>테스트를 앞당겼다</b>계획(12/07–13)보다 먼저 11/25에 자동화하고, 그 위에서 엔진 분리와 2:2를 넣었다</div>
+      </div>
+    </div>
+    <div>
+      <h3>배운 점</h3>
+      <div class="lesson"><span class="i">01</span><div><b>녹화 비교를 먼저 만든 덕에 큰 구조 변경을 할 수 있었다</b><p>수천 줄을 옮긴 엔진 분리도 1:1 메시지가 그대로라는 확인으로 안심하고 2:2를 얹었다.</p></div></div>
+      <div class="lesson"><span class="i">02</span><div><b>README를 프로토콜 문서로 유지해 이어받기 쉬웠다</b><p>다른 사람의 브랜치를 받아도 무엇이 바뀌었는지 바로 알 수 있었다.</p></div></div>
+      <div class="lesson"><span class="i">03</span><div><b>PR 전에는 전체 테스트를 돌려야 한다</b><p>화면 기능을 넣으며 빠뜨렸다가 테스트 5묶음이 깨졌다(07의 4번).</p></div></div>
+      <div class="next">
+        <h3>다음 단계</h3>
+        <div><b>특성 · 지닌 도구</b><p>DB에 표만 있다 → 엔진에 발동 시점을 넣고 자주 쓰는 것부터</p></div>
+        <div><b>2:2 AI 판단</b><p>무작위 → 상성 · 남은 HP로 기술 점수를 매겨 고르기</p></div>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">마지막으로 진척도와 회고입니다. 특성과 지닌 도구를 빼고 계획한 기능은 모두 끝냈고, 계획에 없던 2:2 AI 대전과 자동 테스트를 더했습니다. 배운 점은 세 가지입니다. 녹화 비교를 먼저 만든 덕에 큰 구조 변경을 안심하고 할 수 있었고, README를 프로토콜 문서로 유지해 서로의 작업을 바로 이어받았습니다. 반대로 PR 전에 전체 테스트를 빠뜨렸다가 회귀가 생긴 적이 있습니다. 다음 단계는 특성과 지닌 도구, 그리고 상성과 남은 HP를 보는 AI입니다.</aside>
+</section>
+
+<!-- ======================= 11. 마무리 ======================= -->
+<section class="slide end" data-title="질문">
+  <img class="bgimg" src="Posix_최종발표_files/img/full_32_double_target.jpg" alt="">
+  <div class="inner">
+    <div class="eyebrow">Posix · Pokemon</div>
+    <h2>감사합니다<span>.</span></h2>
+    <div class="q">질문 받겠습니다</div>
+    <dl class="links">
+      <dt>GitHub</dt><dd>github.com/SHJ00N/Pokemon</dd>
+      <dt>시연 영상</dt><dd><mark class="todo">YouTube 링크 넣기</mark></dd>
+      <dt>문서</dt><dd>README · docs/design · docs/class-diagram.md</dd>
+    </dl>
+  </div>
+  <div class="src">출처 · PokéAPI/pokeapi CSV(포켓몬 · 기술 데이터) · acxz/pokescript(컬러 문자 아트) · Bulbapedia(6세대 데미지 · 능력치 · 상태이상 · 메가진화 규칙) · Microsoft Learn(Socket · Channels · Data.Sqlite · BrotliStream) · FMOD Engine(소리) · 포켓몬 게임 OST · 효과음</div>
+  <aside class="notes">이상으로 발표를 마치겠습니다. 감사합니다. 질문 받겠습니다.</aside>
+</section>
+
+</div>
+
+<div id="hud"><button id="hud-prev" aria-label="이전">←</button><span class="pos" id="hud-pos"></span><button id="hud-next" aria-label="다음">→</button><button id="hud-notes">대본 N</button><button id="hud-grid">목록 G</button><button id="hud-fs">전체 화면 F</button></div>
+<div id="notes"><div class="nt" id="notes-title"></div><div id="notes-body"></div></div>
+<div id="grid"></div>
+
+<script>
+(function () {
+  "use strict";
+  var IMG = "Posix_최종발표_files/img/";
+  var stage = document.getElementById("stage");
+  var slides = Array.prototype.slice.call(document.querySelectorAll(".slide"));
+  var cur = 0;
+  var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /* ---------- 크기 맞추기 ---------- */
+  function fit() {
+    var s = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+    stage.style.transform = "translate(-50%, -50%) scale(" + s + ")";
+  }
+  window.addEventListener("resize", fit);
+  fit();
+
+  /* ---------- 쪽 번호 ---------- */
+  slides.forEach(function (s, i) {
+    if (i === 0 || s.classList.contains("end")) return;
+    var f = document.createElement("div");
+    f.className = "foot";
+    f.innerHTML = "<span>Posix · 게임서버프로그래밍 최종 발표</span><span>" + (i + 1) + " / " + slides.length + "</span>";
+    s.appendChild(f);
+  });
+
+  /* ---------- 게임 루프 보드 ---------- */
+  var C = { lobby: "var(--blue)", team: "var(--green)", preview: "var(--accent)", battle: "var(--red)", result: "var(--purple)" };
+  var STAGE_NAME = { lobby: "로비·방", team: "팀 선택", preview: "미리보기", battle: "전투", result: "결과" };
+  var W = 240, H = 196, TOP = 30;   // 카드 크기, 머리줄 높이
+  var NODES = [
+    { id: "lobby", n: 1, t: "로비", st: "lobby", x: 0, y: 0, img: "02_lobby",
+      note: "닉네임을 정하면 로비로 온다. 1 방 만들기(1:1) · 2 2:2 AI 방 만들기 · 3 방 목록 · 4 랭킹 · 5 종료." },
+    { id: "room", n: 2, t: "방 · 준비", st: "lobby", x: 372, y: 0, img: "05_room_ready",
+      note: "방장과 참여자가 모두 1 준비를 누르면 서버가 GAME_STARTED를 보내 팀 선택으로 넘어간다." },
+    { id: "team", n: 3, t: "팀 선택", st: "team", tag: "5분", x: 744, y: 0, img: "06_team_list",
+      note: "포켓몬 목록을 창 높이에 맞춰 쪽으로 나누고, 이름 · 세대 · 타입 · 메가진화로 검색한다. 저장한 파티로 바로 낼 수 있다." },
+    { id: "moves", n: 4, t: "기술 선택", st: "team", x: 1116, y: 0, img: "09_moves",
+      note: "포켓몬마다 배울 수 있는 기술에서 4개를 고른다. 이름 · 타입으로 검색하고, 0은 무작위 4개." },
+    { id: "preview", n: 5, t: "미리보기 · 선봉", st: "preview", tag: "30초", x: 1488, y: 0, img: "10b_preview",
+      note: "1:1은 양쪽이 팀을 내면 상대 팀(기술은 비공개)과 상성 참고표를 보고 30초 안에 선봉을 고른다." },
+    { id: "main", n: 6, t: "행동 선택", st: "battle", tag: "60초", x: 1488, y: 274, img: "12_battle_main",
+      note: "대각선 배치, HP 막대 · 상태이상 · 능력치 변화. 1 싸운다 · 2 교체 · 3 항복. 60초가 지나면 쓸 수 있는 기술을 자동으로 고른다." },
+    { id: "fight", n: 7, t: "기술 · 메가진화", st: "battle", x: 1116, y: 274, img: "15_mega_reserved",
+      note: "기술마다 상대에게 줄 상성 배율이 붙는다. 5로 메가진화를 예약하고(리자몽은 X · Y 선택) 기술을 고르면 턴이 진행된다." },
+    { id: "turn", n: 8, t: "턴 연출", st: "battle", x: 744, y: 274, frames: "16_turn1", count: 11,
+      note: "서버가 처리한 순서대로 메가진화와 공격 연출을 보여 준다. 메가리자몽Y의 화염방사. 0.5초 간격 연속 캡처." },
+    { id: "win", n: 9, t: "결과", st: "result", x: 372, y: 274, img: "23_win",
+      note: "한쪽 3마리가 모두 쓰러지거나 항복 · 퇴장하면 결과 화면. 한 판 요약 뒤 1 재도전(팀 선택부터) · 2 나가기(로비)." },
+    { id: "droom", n: 10, t: "2:2 AI 방", st: "lobby", x: 0, y: 548, img: "28_double_room",
+      note: "로비에서 2로 만든 2:2 AI 방. 두 사람이 준비하면 1:1과 같은 팀 선택을 거쳐 바로 전투로 간다(미리보기 없음)." },
+    { id: "target", n: 11, t: "대상 선택", st: "battle", x: 372, y: 548, img: "32_double_target",
+      note: "편마다 자리 2개. 단일 대상 기술은 대상(상대 둘 또는 팀원)을 고르고, 여러 대상 기술은 DB 정보대로 맞는다." },
+    { id: "dturn", n: 12, t: "2:2 턴 연출", st: "battle", x: 744, y: 548, frames: "33_double_turn1", count: 14,
+      note: "나와 팀원(아래), AI 둘(위)의 행동을 서버가 한 번에 처리해 순서대로 보여 준다. 0.5초 간격 연속 캡처." },
+    { id: "dresult", n: 13, t: "2:2 결과 · 연승", st: "result", x: 1116, y: 548, img: "34_double_result",
+      note: "AI 6마리를 모두 쓰러뜨리면 연승 +1. 둘 다 1 진행하기를 고르면 회복한 뒤 다음 AI와 싸운다." },
+    { id: "rank", n: 14, t: "랭킹", st: "lobby", tag: "로비 4", x: 1488, y: 548, img: "35_ranking",
+      note: "닉네임별 최고 연승을 서버의 ranking.json에 저장하고, 로비에서 4를 누르면 상위 10명을 본다." }
+  ];
+  var byId = {};
+  NODES.forEach(function (n) { byId[n.id] = n; });
+
+  function src(n, kind, i) {
+    if (n.frames) return IMG + kind + "_" + n.frames + "_" + String(i || 1).padStart(2, "0") + ".jpg";
+    return IMG + kind + "_" + n.img + ".jpg";
+  }
+  // 점 좌표
+  function R(n) { return { x: n.x + W, y: n.y + TOP + (H - TOP) / 2 }; }
+  function L(n) { return { x: n.x, y: n.y + TOP + (H - TOP) / 2 }; }
+  function T(n, dx) { return { x: n.x + W / 2 + (dx || 0), y: n.y }; }
+  function B(n, dx) { return { x: n.x + W / 2 + (dx || 0), y: n.y + H }; }
+
+  // 화살표: [시작, 끝, 글자, 글자 위치 종류, 굽힘]
+  var EDGES = [
+    [R(byId.lobby), L(byId.room), "1 방 만들기"],
+    [R(byId.room), L(byId.team), "둘 다 준비"],
+    [R(byId.team), L(byId.moves), "3마리"],
+    [R(byId.moves), L(byId.preview), "<span class=m>TEAM_PREVIEW</span>"],
+    [B(byId.preview), T(byId.main), "<span class=m>LEAD 1</span> · 전투 시작", "right"],
+    [L(byId.main), R(byId.fight), "1 싸운다"],
+    [L(byId.fight), R(byId.turn), "<span class=m>USE_MOVE</span>"],
+    [L(byId.turn), R(byId.win), "<span class=m>BATTLE_END</span>"],
+    [B(byId.turn, 30), B(byId.main, -30), "다음 턴 · <span class=m>CHOOSE_ACTION</span>", "loop", 62],
+    [T(byId.win, 40), B(byId.team, -40), "1 재도전", "mid"],
+    [B(byId.lobby), T(byId.droom), "2 · 2:2 AI 방<br><span style='color:var(--faint)'>팀 선택은 같음</span>", "right"],
+    [R(byId.droom), L(byId.target), "팀 선택 후"],
+    [R(byId.target), L(byId.dturn), "<span class=m>TARGET 1~3</span>"],
+    [R(byId.dturn), L(byId.dresult), "AI 6마리 전멸"],
+    [B(byId.dresult, -30), B(byId.dturn, 30), "1 진행하기 · 회복 후 다음 AI", "loop", 48],
+    [R(byId.dresult), L(byId.rank), "최고 연승 저장"]
+  ];
+
+  var board = document.getElementById("board");
+  var NS = "http://www.w3.org/2000/svg";
+  var svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("width", "1728"); svg.setAttribute("height", "764");
+  svg.innerHTML = '<defs><marker id="ah" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8c8d93"/></marker>'
+    + '<marker id="ahy" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f4c542"/></marker></defs>';
+  board.appendChild(svg);
+
+  EDGES.forEach(function (e) {
+    var a = e[0], b = e[1], kind = e[3] || "", bend = e[4] || 0;
+    var p = document.createElementNS(NS, "path");
+    var d, lx, ly;
+    if (kind === "loop") {
+      d = "M" + a.x + "," + (a.y + 2) + " C" + a.x + "," + (a.y + bend) + " " + b.x + "," + (b.y + bend) + " " + b.x + "," + (b.y + 6);
+      lx = (a.x + b.x) / 2; ly = a.y + bend * 0.75;
+      p.setAttribute("stroke", "#f4c542"); p.setAttribute("stroke-dasharray", "7 6"); p.setAttribute("marker-end", "url(#ahy)");
+    } else {
+      var gap = 6;
+      var dx = b.x - a.x, dy = b.y - a.y, len = Math.sqrt(dx * dx + dy * dy);
+      var ax = a.x + dx / len * gap, ay = a.y + dy / len * gap, bx = b.x - dx / len * gap, by = b.y - dy / len * gap;
+      d = "M" + ax + "," + ay + " L" + bx + "," + by;
+      lx = (a.x + b.x) / 2; ly = (a.y + b.y) / 2 - 8;
+      p.setAttribute("stroke", "#8c8d93"); p.setAttribute("marker-end", "url(#ah)");
+    }
+    p.setAttribute("d", d); p.setAttribute("fill", "none"); p.setAttribute("stroke-width", "2.5");
+    svg.appendChild(p);
+    var lab = document.createElement("div");
+    lab.className = "elabel" + (kind === "loop" ? " loop mid" : kind === "mid" ? " mid" : kind === "right" ? " left" : "");
+    if (kind === "right") { lx = a.x + 14; ly = (a.y + b.y) / 2; }
+    if (kind === "mid") { ly = (a.y + b.y) / 2; }
+    lab.style.left = lx + "px"; lab.style.top = ly + "px";
+    lab.innerHTML = e[2];
+    board.appendChild(lab);
+  });
+  var leave = document.createElement("div");
+  leave.className = "note"; leave.style.left = "372px"; leave.style.top = "478px";
+  leave.innerHTML = "2 나가기 → 로비";
+  board.appendChild(leave);
+
+  NODES.forEach(function (n) {
+    var b = document.createElement("button");
+    b.className = "node"; b.type = "button";
+    b.style.left = n.x + "px"; b.style.top = n.y + "px"; b.style.setProperty("--c", C[n.st]);
+    b.innerHTML = '<span class="nh"><b class="num">' + n.n + '</b><span>' + n.t + '</span>' + (n.tag ? '<span class="tag">' + n.tag + '</span>' : "") + '</span>'
+      + '<span class="ni" style="position:relative"><img alt="' + n.t + '" src="' + src(n, "card", n.frames ? Math.ceil(n.count / 2) : 1) + '">' + (n.frames ? '<span class="live">연속 ' + n.count + '장</span>' : "") + '</span>';
+    if (n.frames) { b.querySelector("img").className = "card-flip"; b.querySelector("img").dataset.id = n.id; }
+    b.addEventListener("click", function () { openLB(n); });
+    board.appendChild(b);
+  });
+
+  /* ---------- 연속 캡처 넘기기 ---------- */
+  var tick = 0;
+  var preload = [];
+  NODES.forEach(function (n) {
+    if (!n.frames) return;
+    for (var i = 1; i <= n.count; i++) { var im = new Image(); im.src = src(n, "card", i); preload.push(im); }
+  });
+  var engFlip = document.getElementById("flip-eng");
+  var engBar = document.getElementById("flipbar-eng");
+  var engCount = +engFlip.dataset.count;
+  for (var k = 0; k < engCount; k++) { engBar.appendChild(document.createElement("i")); var im2 = new Image(); im2.src = IMG + "full_33_double_turn1_" + String(k + 1).padStart(2, "0") + ".jpg"; preload.push(im2); }
+
+  var lb = { open: false, node: null, i: 1, playing: true };
+  setInterval(function () {
+    if (reduceMotion) return;
+    tick++;
+    var s = slides[cur];
+    if (s.id === "s-loop" && !lb.open) {
+      s.querySelectorAll("img.card-flip").forEach(function (img) {
+        var n = byId[img.dataset.id];
+        img.src = src(n, "card", (tick % n.count) + 1);
+      });
+    }
+    if (s.contains(engFlip)) {
+      var f = (tick % engCount) + 1;
+      engFlip.src = IMG + "full_33_double_turn1_" + String(f).padStart(2, "0") + ".jpg";
+      Array.prototype.forEach.call(engBar.children, function (el, j) { el.classList.toggle("on", j === f - 1); });
+    }
+    if (lb.open && lb.node.frames && lb.playing) { lb.i = lb.i % lb.node.count + 1; showLB(); }
+  }, 500);
+
+  /* ---------- 크게 보기 ---------- */
+  var lbEl = document.getElementById("lightbox");
+  function showLB() {
+    var n = lb.node;
+    document.getElementById("lb-img").src = src(n, "full", lb.i);
+    document.getElementById("lb-count").textContent = n.frames ? lb.i + " / " + n.count : "";
+    document.getElementById("lb-play").textContent = lb.playing ? "일시정지" : "재생";
+  }
+  function openLB(n) {
+    lb.open = true; lb.node = n; lb.i = 1; lb.playing = !reduceMotion;
+    var chip = document.getElementById("lb-stage");
+    chip.style.setProperty("--c", C[n.st]);
+    chip.querySelector("span").textContent = n.n + " · " + STAGE_NAME[n.st];
+    document.getElementById("lb-title").textContent = n.t;
+    document.getElementById("lb-note").textContent = n.note;
+    document.getElementById("lb-ctrl").style.display = n.frames ? "flex" : "none";
+    showLB();
+    lbEl.classList.add("open");
+  }
+  function closeLB() { lb.open = false; lbEl.classList.remove("open"); }
+  function stepLB(d) { if (!lb.node.frames) return; lb.playing = false; lb.i = (lb.i - 1 + d + lb.node.count) % lb.node.count + 1; showLB(); }
+  document.getElementById("lb-close").addEventListener("click", closeLB);
+  document.getElementById("lb-prev").addEventListener("click", function () { stepLB(-1); });
+  document.getElementById("lb-next").addEventListener("click", function () { stepLB(1); });
+  document.getElementById("lb-play").addEventListener("click", function () { lb.playing = !lb.playing; showLB(); });
+  lbEl.addEventListener("click", function (e) { if (e.target === lbEl) closeLB(); });
+
+  /* ---------- 시연 영상 ---------- */
+  var video = document.getElementById("demo");
+  var vbox = document.getElementById("vbox");
+  video.addEventListener("error", function () { vbox.classList.add("no-video"); });
+  if (video.error) vbox.classList.add("no-video");
+
+  /* ---------- 슬라이드 이동 ---------- */
+  var notesTitle = document.getElementById("notes-title"), notesBody = document.getElementById("notes-body");
+  var pos = document.getElementById("hud-pos");
+  function go(i, fromHash) {
+    i = Math.max(0, Math.min(slides.length - 1, i));
+    if (slides[cur].contains(video) && i !== cur) video.pause();
+    if (lb.open) closeLB();
+    slides[cur].classList.remove("active");
+    cur = i;
+    slides[cur].classList.add("active");
+    var note = slides[cur].querySelector(".notes");
+    notesTitle.textContent = (cur + 1) + " / " + slides.length + " · " + (slides[cur].dataset.title || "");
+    notesBody.innerHTML = note ? note.innerHTML.replace(/\n/g, "<br>") : "";
+    pos.textContent = (cur + 1) + " / " + slides.length;
+    document.querySelectorAll("#grid button").forEach(function (b, j) { b.classList.toggle("cur", j === cur); });
+    if (!fromHash) history.replaceState(null, "", "#" + (cur + 1));
+  }
+  var grid = document.getElementById("grid");
+  slides.forEach(function (s, i) {
+    var b = document.createElement("button");
+    b.innerHTML = "<b>" + String(i + 1).padStart(2, "0") + "</b>" + (s.dataset.title || "");
+    b.addEventListener("click", function () { document.body.classList.remove("show-grid"); go(i); });
+    grid.appendChild(b);
+  });
+  function toggleFS() {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen();
+  }
+  document.addEventListener("keydown", function (e) {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    var k = e.key;
+    if (lb.open) {
+      if (k === "Escape") { closeLB(); e.preventDefault(); }
+      else if (k === "ArrowRight") { stepLB(1); e.preventDefault(); }
+      else if (k === "ArrowLeft") { stepLB(-1); e.preventDefault(); }
+      else if (k === " ") { lb.playing = !lb.playing; showLB(); e.preventDefault(); }
+      return;
+    }
+    var onVideo = slides[cur].contains(video) && !vbox.classList.contains("no-video");
+    if ((k === " " || k === "k" || k === "K") && onVideo) {
+      if (video.paused) video.play(); else video.pause();
+      e.preventDefault(); return;
+    }
+    if (k === "ArrowRight" || k === "PageDown" || k === " " || k === "Enter") { go(cur + 1); e.preventDefault(); }
+    else if (k === "ArrowLeft" || k === "PageUp" || k === "Backspace") { go(cur - 1); e.preventDefault(); }
+    else if (k === "Home") { go(0); e.preventDefault(); }
+    else if (k === "End") { go(slides.length - 1); e.preventDefault(); }
+    else if (k === "f" || k === "F") toggleFS();
+    else if (k === "n" || k === "N") document.body.classList.toggle("show-notes");
+    else if (k === "g" || k === "G") document.body.classList.toggle("show-grid");
+    else if (k === "Escape") document.body.classList.remove("show-grid", "show-notes");
+  });
+  video.addEventListener("keydown", function (e) { if (e.key === " ") e.stopPropagation(); });
+  document.getElementById("hud-prev").addEventListener("click", function () { go(cur - 1); });
+  document.getElementById("hud-next").addEventListener("click", function () { go(cur + 1); });
+  document.getElementById("hud-notes").addEventListener("click", function () { document.body.classList.toggle("show-notes"); });
+  document.getElementById("hud-grid").addEventListener("click", function () { document.body.classList.toggle("show-grid"); });
+  document.getElementById("hud-fs").addEventListener("click", toggleFS);
+  var hudTimer;
+  document.addEventListener("mousemove", function () {
+    document.body.classList.add("show-hud");
+    clearTimeout(hudTimer);
+    hudTimer = setTimeout(function () { document.body.classList.remove("show-hud"); }, 2200);
+  });
+  window.addEventListener("hashchange", function () { var n = parseInt(location.hash.slice(1), 10); if (n) go(n - 1, true); });
+
+  var start = parseInt(location.hash.slice(1), 10);
+  slides[0].classList.add("active");
+  go(start ? start - 1 : 0, true);
+})();
+</script>
+</body>
+</html>
