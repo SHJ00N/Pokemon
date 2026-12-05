@@ -85,7 +85,7 @@ mark.todo { background: rgba(244,197,66,.14); color: var(--accent); outline: 2px
 .stat.hot b { color: var(--accent); }
 .changes h3 { margin: 0 0 14px; font-size: 24px; color: var(--muted); font-weight: 700; }
 .chg { list-style: none; margin: 0; padding: 0; }
-.chg li { display: grid; grid-template-columns: 136px 240px 40px 1fr; align-items: center; gap: 0 10px; padding: 24px 0; border-top: 1px solid var(--line); font-size: 23px; line-height: 1.35; }
+.chg li { display: grid; grid-template-columns: 130px 300px 34px 1fr; align-items: center; gap: 0 10px; padding: 24px 0; border-top: 1px solid var(--line); font-size: 23px; line-height: 1.35; }
 .chg li:last-child { border-bottom: 1px solid var(--line); }
 .chg .k { font-weight: 800; }
 .chg .from { color: var(--faint); }
@@ -159,6 +159,10 @@ mark.todo { background: rgba(244,197,66,.14); color: var(--accent); outline: 2px
 .code .s { color: #7ad69a; }
 .code .n { color: #f39a3d; }
 .code .hl { background: rgba(244,197,66,.13); border-radius: 4px; box-shadow: 0 0 0 3px rgba(244,197,66,.13); }
+.codes { display: grid; gap: 10px; align-content: start; }
+.code.sm { font-size: 17px; line-height: 1.5; padding: 14px 22px; }
+.ctag { display: flex; align-items: center; gap: 10px; font: 700 18px/1 var(--f-mono); color: var(--c); letter-spacing: .03em; margin-top: 6px; }
+.ctag i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
 .checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
 .checks li { display: grid; grid-template-columns: 44px 1fr; gap: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
 .checks .ok { width: 40px; height: 40px; border-radius: 50%; background: rgba(61,191,126,.16); color: var(--green); display: grid; place-items: center; font-size: 24px; font-weight: 900; }
@@ -222,6 +226,59 @@ mark.todo { background: rgba(244,197,66,.14); color: var(--accent); outline: 2px
 .pills span { font-size: 20px; border: 1px solid var(--line-2); border-radius: 10px; padding: 8px 14px; color: var(--muted); background: var(--panel); }
 .pills span b { color: var(--ink); }
 
+/* ---------- 클래스 다이어그램 ---------- */
+.cdwrap { display: grid; grid-template-columns: 1020px 1fr; gap: 52px; margin-top: 26px; }
+.cdfig { position: relative; }
+.cdfig + .cdfig { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.cdsvg { display: block; width: 1020px; height: auto; }
+.cdtag { position: absolute; display: inline-flex; align-items: center; gap: 9px; font: 700 19px/1 var(--f-mono); color: var(--c); border: 1.5px solid var(--c); border-radius: 999px; padding: 9px 16px; background: var(--bg); }
+.cdtag i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
+.cdside h3 { margin: 0 0 12px; font-size: 22px; color: var(--muted); }
+.lgd { list-style: none; margin: 0 0 26px; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 18px; }
+.lgd li { display: flex; align-items: center; gap: 10px; font-size: 18px; color: var(--muted); }
+.lgd svg { flex: none; }
+.cdflow { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.cdflow li { background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--c); border-radius: 10px; padding: 13px 16px; font-size: 19px; line-height: 1.5; color: var(--muted); }
+.cdflow li b { color: var(--ink); }
+.cdflow code { font-size: .86em; }
+.cdnote { margin-top: 18px; font-size: 18px; color: var(--faint); line-height: 1.55; }
+
+/* ---------- 2:2 규칙 ---------- */
+.rules { display: grid; grid-template-columns: 590px 1fr; gap: 44px; margin-top: 34px; }
+.who h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; font-size: 24px; color: var(--ink); }
+.who h3 i { width: 12px; height: 12px; border-radius: 50%; background: var(--c); }
+.rl { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; counter-reset: rl; }
+.rl li { counter-increment: rl; position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px 22px 18px 78px; }
+.rl li::before { content: counter(rl); position: absolute; left: 20px; top: 18px; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center;
+  border: 2px solid var(--blue); color: var(--blue); font: 800 20px/1 var(--f-mono); }
+.rl b { display: block; font-size: 25px; line-height: 1.3; }
+.rl span { display: block; margin-top: 6px; font-size: 19px; color: var(--muted); line-height: 1.5; }
+.rl .shot2 { margin-top: 12px; }
+.aigrid { display: grid; grid-template-columns: 1fr 520px; gap: 22px; }
+.mvh { font-size: 20px; font-weight: 700; color: var(--ink); margin-bottom: 4px; }
+.mvh small { display: block; font-size: 16.5px; font-weight: 400; color: var(--faint); margin-top: 4px; }
+.slots { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 10px; counter-reset: sl; }
+.slots li { counter-increment: sl; display: grid; grid-template-columns: 44px 1fr; gap: 12px; align-items: start; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+.slots li::before { content: counter(sl); width: 40px; height: 40px; border-radius: 9px; display: grid; place-items: center; background: rgba(239,65,72,.14); color: var(--red); font: 800 21px/1 var(--f-mono); }
+.slots b { display: block; font-size: 22px; line-height: 1.3; }
+.slots span { display: block; margin-top: 3px; font-size: 18px; color: var(--muted); line-height: 1.45; }
+.ex { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
+.exhead { display: grid; grid-template-columns: 170px 1fr; gap: 16px; align-items: center; margin-bottom: 14px; }
+.exhead img { display: block; width: 170px; border-radius: 8px; border: 1px solid var(--line-2); background: #1b1c1d; }
+.exh { font-size: 24px; font-weight: 800; }
+.exty { display: flex; gap: 6px; margin-top: 8px; }
+.exhead small { display: block; margin-top: 10px; font-size: 17px; color: var(--faint); line-height: 1.4; }
+.exnote { margin: 12px 4px 0; font-size: 17px; color: var(--faint); line-height: 1.5; }
+.who .log { margin-top: 16px; font-size: 16.5px; line-height: 1.6; }
+.ty { display: inline-block; font: 700 15px/1 var(--f-body); color: #111; background: var(--t); border-radius: 5px; padding: 5px 8px; }
+.exm { list-style: none; margin: 0; padding: 0 4px; display: grid; gap: 7px; }
+.exm li { display: grid; grid-template-columns: 30px 132px 74px 1fr; align-items: center; font-size: 20px; padding: 5px 0; border-top: 1px solid var(--line); }
+.exm em { font: 800 17px/1 var(--f-mono); font-style: normal; color: var(--red); }
+.exm small { font-size: 17px; color: var(--muted); }
+.aifacts { margin-top: 18px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.aifacts div { background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--red); border-radius: 12px; padding: 14px 16px; font-size: 18px; color: var(--muted); line-height: 1.45; }
+.aifacts b { display: block; color: var(--ink); font-size: 21px; margin-bottom: 4px; }
+
 /* ---------- 8. 문제와 해결 ---------- */
 .probs { display: grid; grid-template-columns: 1fr 1fr; gap: 26px; margin-top: 44px; }
 .prob { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 32px 34px 30px; display: grid; grid-template-rows: auto 1fr; }
@@ -237,6 +294,23 @@ mark.todo { background: rgba(244,197,66,.14); color: var(--accent); outline: 2px
 
 /* ---------- 9. 협업 ---------- */
 .collab { display: grid; grid-template-columns: 920px 1fr; gap: 72px; margin-top: 50px; }
+.collab.one { grid-template-columns: 1fr; gap: 0; }
+.flow.wide .fb { flex: 1 1 0; padding: 22px 20px; font-size: 26px; }
+.flow.wide .fb span { font-size: 18px; }
+.flow.wide .arr { width: 40px; }
+.collab.one .cards { grid-template-columns: repeat(3, 1fr); margin-top: 48px; }
+.collab.one { margin-top: 64px; }
+.collab.one .card { padding: 36px 34px; }
+.collab.one .card b { font-size: 28px; }
+.collab.one .card p { font-size: 22.5px; margin-top: 12px; }
+.collab.one + .prtl { margin-top: 118px; }
+.collab.one + .prtl .hd b { font-size: 24px; }
+.collab.one + .prtl .pr { padding: 14px 8px 14px; }
+.collab.one + .prtl .pr .n { font-size: 21px; }
+.collab.one + .prtl .pr .t { font-size: 18px; margin-top: 8px; }
+.collab.one + .prtl .pr .d { font-size: 15px; margin-top: 8px; }
+.collab.one + .prtl .pr .c { font-size: 15px; margin-top: 6px; }
+.collab.one + .prtl .mid { margin-top: -50px; }
 .flow { display: flex; align-items: center; gap: 0; }
 .flow .fb { flex: none; background: var(--panel-2); border: 1.5px solid var(--line-2); border-radius: 12px; padding: 18px 20px; text-align: center; font-size: 23px; font-weight: 700; }
 .flow .fb span { display: block; margin-top: 6px; font: 400 16px/1.3 var(--f-mono); color: var(--muted); }
@@ -274,19 +348,19 @@ mark.todo { background: rgba(244,197,66,.14); color: var(--accent); outline: 2px
 /* ---------- 10. 회고 ---------- */
 .retro { display: grid; grid-template-columns: 760px 1fr; gap: 72px; margin-top: 50px; }
 .prog h3, .retro h3 { margin: 0 0 14px; font-size: 24px; color: var(--muted); }
-.pg { display: grid; grid-template-columns: 350px 1fr 68px; align-items: center; gap: 14px; padding: 12px 0; font-size: 22px; }
+.pg { display: grid; grid-template-columns: 350px 1fr 68px; align-items: center; gap: 14px; padding: 24px 0; font-size: 23px; border-bottom: 1px solid var(--line); }
 .pg .bar { height: 12px; background: var(--panel-2); border-radius: 6px; overflow: hidden; }
 .pg .bar i { display: block; height: 100%; background: var(--green); border-radius: 6px; }
 .pg.part .bar i { background: var(--orange); }
 .pg.zero { color: var(--faint); }
 .pg .v { font: 700 18px/1 var(--f-mono); color: var(--muted); text-align: right; }
-.lesson { display: grid; grid-template-columns: 56px 1fr; gap: 14px; padding: 20px 0; border-top: 1px solid var(--line); }
+.lesson { display: grid; grid-template-columns: 56px 1fr; gap: 14px; padding: 26px 0; border-top: 1px solid var(--line); }
 .lesson .i { font: 800 26px/1.2 var(--f-mono); color: var(--accent); }
 .lesson b { font-size: 26px; line-height: 1.35; }
 .lesson p { margin: 8px 0 0; font-size: 21px; color: var(--muted); line-height: 1.5; }
 .next { margin-top: 30px; display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
 .next h3 { grid-column: 1 / -1; margin: 0; }
-.extra { margin-top: 26px; display: grid; gap: 14px; }
+.extra { margin-top: 34px; display: grid; gap: 14px; }
 .extra div { background: rgba(61,191,126,.08); border: 1px solid rgba(61,191,126,.4); border-radius: 14px; padding: 16px 20px; font-size: 20px; color: var(--muted); line-height: 1.5; }
 .extra b { color: var(--ink); font-size: 22px; display: block; }
 .next div { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px 24px; }
@@ -345,7 +419,7 @@ body.show-grid #grid { display: grid; grid-template-columns: repeat(auto-fill, m
   <div>
     <div class="eyebrow">게임서버프로그래밍 · 최종 발표 · 2026.12.08</div>
     <h1>Pokemon</h1>
-    <p class="sub">TCP 소켓으로 붙는<br>1:1 · 2:2 AI 콘솔 포켓몬 배틀</p>
+    <p class="sub">1:1 대전 · 2:2 AI 협동<br>포켓몬 배틀</p>
     <ul class="chips"><li>C# · .NET 10</li><li>raw TCP Socket</li><li>터미널 ANSI 24비트 색</li><li>SQLite</li></ul>
     <div class="team"><b>팀 Posix</b>심형준 · 김영인 · 배성동 · 이상희</div>
     <dl class="links">
@@ -357,14 +431,14 @@ body.show-grid #grid { display: grid; grid-template-columns: repeat(auto-fill, m
     <img src="Posix_최종발표_files/img/cover_vscode.jpg" alt="VS Code 통합 터미널에서 2:2 AI 대전 중인 클라이언트">
     <figcaption>VS Code 통합 터미널에서 실행한 실제 클라이언트 · 2:2 AI 대전에서 기술의 대상을 고르는 화면</figcaption>
   </figure>
-  <aside class="notes">안녕하세요, Posix 팀입니다. 저희는 C#으로 TCP 소켓을 직접 다뤄서, 두 사람이 서버에 접속해 1:1로 겨루거나 둘이 한 편이 되어 AI와 싸우는 콘솔 포켓몬 배틀을 만들었습니다. 개요와 시연, 게임 루프, 구조, 문제 해결, 협업, 회고 순서로 말씀드리겠습니다.</aside>
+  <aside class="notes">안녕하세요, Posix 팀입니다. 저희는 C#으로 TCP 소켓을 직접 다뤄서, 두 사람이 서버에 접속해 1:1로 겨루거나 둘이 한 편이 되어 AI와 싸우는 콘솔 포켓몬 배틀을 만들었습니다. 개요와 시연, 게임 실행 흐름, 구조, 2:2 규칙, 문제 해결, 협업, 회고 순서로 말씀드리겠습니다.</aside>
 </section>
 
 <!-- ======================= 2. 개요 ======================= -->
 <section class="slide" data-title="개요와 변경점">
   <header class="sh">
     <div class="eyebrow">01 · 개요와 중간 발표 이후 변경점</div>
-    <h2>서버가 판을 맡고, 클라이언트는 명령만 보낸다</h2>
+    <h2>서버가 게임 로직을 맡고, 클라이언트는 명령만 보낸다</h2>
     <p class="lead">서버 프로세스 하나가 방·전투 규칙·제한시간을 모두 처리하고, 클라이언트는 입력을 명령 한 줄로 보낸 뒤 서버가 보낸 상태로 화면을 그린다.</p>
   </header>
   <div class="ov">
@@ -380,7 +454,7 @@ body.show-grid #grid { display: grid; grid-template-columns: repeat(auto-fill, m
       <h3>중간 발표 (11/12) → 최종 (12/08)</h3>
       <ol class="chg">
         <li class="big"><span class="k">대전</span><span class="from">1:1</span><span class="ar">→</span><span class="to"><b>1:1 + 2:2 AI 협동</b>, 연승 · 랭킹</span></li>
-        <li><span class="k">서버 구조</span><span class="from">방 관리 안의 전투 규칙</span><span class="ar">→</span><span class="to"><b>전투 엔진(Battle) 분리</b></span></li>
+        <li><span class="k">서버 구조</span><span class="from">RoomManager 안의 전투 규칙</span><span class="ar">→</span><span class="to"><b>전투 엔진(Battle) 분리</b></span></li>
         <li><span class="k">데이터</span><span class="from">전국도감 1~1025</span><span class="ar">→</span><span class="to"><b>6세대 기준</b> 1~721번 · 메가진화</span></li>
         <li><span class="k">팀 선택</span><span class="from">60초, 번호로 고름</span><span class="ar">→</span><span class="to"><b>5분</b> · 검색 · 쪽 나누기 · 파티 저장</span></li>
         <li><span class="k">전투 시작</span><span class="from">팀 선택 직후</span><span class="ar">→</span><span class="to"><b>팀 미리보기 후 선봉 선택</b></span></li>
@@ -399,9 +473,9 @@ body.show-grid #grid { display: grid; grid-template-columns: repeat(auto-fill, m
     <h2>시연 영상</h2>
   </header>
   <div class="demo">
-    <div class="vbox" id="vbox" style="--poster: url('Posix_최종발표_files/img/full_33_double_turn1_08.jpg')">
-      <video id="demo" src="Posix_최종발표_files/시연영상.mp4" poster="Posix_최종발표_files/img/full_33_double_turn1_08.jpg" controls preload="metadata" playsinline></video>
-      <img class="poster" src="Posix_최종발표_files/img/full_33_double_turn1_08.jpg" alt="">
+    <div class="vbox" id="vbox" style="--poster: url('Posix_최종발표_files/img/demo_poster.jpg')">
+      <video id="demo" src="Posix_최종발표_files/시연영상.mp4" poster="Posix_최종발표_files/img/demo_poster.jpg" controls preload="metadata" playsinline></video>
+      <img class="poster" src="Posix_최종발표_files/img/demo_poster.jpg" alt="">
       <div class="missing">
         <div class="big">시연 영상 자리</div>
         <p><span class="mono">Posix_최종발표_files/시연영상.mp4</span> 파일을 넣으면<br>이 자리에서 바로 재생됩니다. (Space로 재생 · 멈춤)</p>
@@ -410,23 +484,23 @@ body.show-grid #grid { display: grid; grid-template-columns: repeat(auto-fill, m
     <div class="side">
       <h3>영상 순서</h3>
       <ol class="steps">
-        <li><div>접속 · 닉네임 · 로비<small>서버 1개, 클라이언트 2개</small></div></li>
-        <li><div>방 만들기 · 준비<small>둘 다 준비하면 팀 선택</small></div></li>
-        <li><div>팀 선택 · 미리보기<small>이름 · 폼 번호 검색, 선봉 고르기</small></div></li>
-        <li><div>1:1 전투<small>메가진화 X/Y, 교체, 승리</small></div></li>
-        <li><div>2:2 AI 대전<small>메가진화, 범위 기술, 연승 랭킹</small></div></li>
+        <li><div>접속 · 로비<small>0:00 · VS Code 터미널에서 서버에 TCP 접속</small></div></li>
+        <li><div>1:1 방 · 팀 선택 · 미리보기<small>0:06 · 이름 · 번호 · 폼 번호 검색, 선봉 고르기</small></div></li>
+        <li><div>1:1 전투<small>0:31 · 메가진화 X/Y, 상성, 교체, 승리</small></div></li>
+        <li><div>2:2 AI 협동<small>1:27 · 각자 3마리, 규칙대로 만든 AI 6마리와 6:6</small></div></li>
+        <li><div>랭킹<small>2:59 · 이기면 1점, 최고 연승 저장</small></div></li>
       </ol>
       <div class="yt">영상이 재생되지 않으면<br>YouTube: <mark class="todo">링크 넣기</mark></div>
     </div>
   </div>
-  <aside class="notes">시연 영상으로 실제 플레이를 보여 드리겠습니다. 모두 VS Code 터미널에서 실제 클라이언트를 실행한 화면이고, 서버 하나에 클라이언트 둘이 접속합니다. (영상 재생, Space로 재생과 멈춤)</aside>
+  <aside class="notes">시연 영상으로 구현한 기능을 차례로 보여 드리겠습니다. 약 3분이고, 모두 VS Code 터미널에서 실제 클라이언트를 실행한 화면입니다. 상대와 팀원은 같은 프로토콜로 서버에 접속하는 테스트 클라이언트입니다. 장면마다 아래 자막으로 어떤 기능인지 설명합니다. (영상 재생, Space로 재생과 멈춤)</aside>
 </section>
 
 <!-- ======================= 4. 게임 루프 ======================= -->
 <section class="slide" data-title="게임 루프" id="s-loop">
   <header class="sh">
     <div class="eyebrow">03 · 게임 루프</div>
-    <h2>화면은 서버 메시지가 올 때만 넘어간다</h2>
+    <h2>게임 실행 흐름</h2>
     <p class="lead" style="font-size:23px">현재 빌드를 VS Code 터미널에서 실행한 실제 캡처 · 카드를 누르면 크게 보기 · 턴 연출 카드는 0.5초 간격 연속 캡처</p>
   </header>
   <div class="legend">
@@ -459,7 +533,9 @@ body.show-grid #grid { display: grid; grid-template-columns: repeat(auto-fill, m
     <h2>게임 · 직접 소켓 · C# · 터미널, 네 가지 모두 충족</h2>
   </header>
   <div class="cons">
-<pre class="code"><span class="c">// Server/Program.cs — 소켓을 직접 만들어 접속을 받는다</span>
+    <div class="codes">
+<div class="ctag" style="--c:var(--red)"><i></i>서버 · 접속을 받고 줄 단위로 주고받는다</div>
+<pre class="code sm"><span class="c">// Server/Program.cs — 소켓을 직접 만들어 접속을 받는다</span>
 <span class="k">using</span> <span class="t">Socket</span> server = <span class="k">new</span> <span class="t">Socket</span>(<span class="t">AddressFamily</span>.InterNetwork,
                                  <span class="t">SocketType</span>.Stream, <span class="t">ProtocolType</span>.Tcp);
 <span class="hl">server.<span class="f">Bind</span>(localEndPoint);  server.<span class="f">Listen</span>(<span class="n">20</span>);</span>
@@ -470,18 +546,26 @@ body.show-grid #grid { display: grid; grid-template-columns: repeat(auto-fill, m
 }
 <span class="c">// Server/scripts/ClientSession.cs — 줄바꿈까지 모아 명령 하나로 (발췌)</span>
 <span class="k">int</span> received = <span class="k">await</span> socket.<span class="f hl">ReceiveAsync</span>(buffer.<span class="f">AsMemory</span>(), <span class="t">SocketFlags</span>.None);
-<span class="k">if</span> (value == (<span class="k">byte</span>)<span class="s">'\n'</span>) {
-    <span class="k">string</span> command = <span class="t">Encoding</span>.UTF8.<span class="f">GetString</span>(line, <span class="n">0</span>, length).<span class="f">TrimEnd</span>(<span class="s">'\r'</span>);  …
-} <span class="k">else</span> {
-    <span class="k">if</span> (length == MaxCommandBytes) <span class="k">return</span>;   <span class="c">// 256바이트를 넘으면 끊는다</span>
-    line[length++] = value;
-}
-<span class="c">// 보낼 때는 큐(최대 64개)에 넣기만 하고, 송신 루프가 끝까지 보낸다</span>
-<span class="k">int</span> count = <span class="k">await</span> socket.<span class="f hl">SendAsync</span>(bytes.<span class="f">AsMemory</span>(sent), <span class="t">SocketFlags</span>.None);</pre>
+<span class="k">if</span> (value == (<span class="k">byte</span>)<span class="s">'\n'</span>) { <span class="k">string</span> command = <span class="t">Encoding</span>.UTF8.<span class="f">GetString</span>(line, <span class="n">0</span>, length); … }
+<span class="k">else</span> { <span class="k">if</span> (length == MaxCommandBytes) <span class="k">return</span>; line[length++] = value; }  <span class="c">// 256바이트</span>
+<span class="k">int</span> count = <span class="k">await</span> socket.<span class="f hl">SendAsync</span>(bytes.<span class="f">AsMemory</span>(sent), <span class="t">SocketFlags</span>.None);  <span class="c">// 송신 큐</span></pre>
+<div class="ctag" style="--c:var(--cyan)"><i></i>클라이언트 · 서버에 붙고, 받은 줄은 이벤트 큐로</div>
+<pre class="code sm"><span class="c">// Client/Program.cs</span>
+<span class="k">using</span> <span class="t">Socket</span> client = <span class="k">new</span> <span class="t">Socket</span>(<span class="t">AddressFamily</span>.InterNetwork,
+                                 <span class="t">SocketType</span>.Stream, <span class="t">ProtocolType</span>.Tcp);
+<span class="hl">client.<span class="f">Connect</span>(host, port);</span>
+<span class="k">using</span> <span class="t">NetworkStream</span> stream = <span class="k">new</span> <span class="t">NetworkStream</span>(client);   <span class="c">// 줄 단위로 읽고 쓴다</span>
+<span class="k">while</span> (<span class="k">await</span> reader.<span class="f hl">ReadLineAsync</span>(cancellationToken) <span class="k">is</span> <span class="k">string</span> message)   <span class="c">// 수신 Task</span>
+    <span class="k">await</span> events.<span class="f">WriteAsync</span>(<span class="k">new</span> <span class="t">ServerMessage</span>(message), cancellationToken);
+<span class="k">await foreach</span> (<span class="t">ClientEvent</span> clientEvent <span class="k">in</span> events.<span class="f">ReadAllAsync</span>(cancellationToken))
+    …  state = state.<span class="f">HandleServerMessage</span>(message.Text);   <span class="c">// 처리 루프 하나가 화면 상태를 바꾼다</span>
+<span class="c">// Client/scripts/Double/DoubleBattleState.cs — 명령은 한 줄로 보낸다</span>
+<span class="k">await</span> writer.<span class="f hl">WriteLineAsync</span>(<span class="s">$"USE_MOVE {move}{targetPart}{mega}"</span>);</pre>
+    </div>
     <div>
       <ul class="checks">
         <li><span class="ok">✓</span><div><b>게임 기반</b><span>1:1 · 2:2 AI 턴제 배틀. 승패 · 재도전 · 연승 · 랭킹</span></div></li>
-        <li><span class="ok">✓</span><div><b>직접 소켓 사용</b><span>Bind · Listen · Accept · Receive · Send를 직접 호출하고, 메시지 경계 · 크기 제한 · 송신 큐를 직접 구현</span></div></li>
+        <li><span class="ok">✓</span><div><b>직접 소켓 사용</b><span>서버는 Bind · Listen · Accept · Receive · Send를 직접 호출하고 메시지 경계 · 크기 제한 · 송신 큐를 구현. 클라이언트는 Socket으로 Connect한 뒤 줄 단위로 주고받음</span></div></li>
         <li><span class="ok">✓</span><div><b>C# 기반</b><span>서버 · 클라이언트 · 공유 프로토콜 모두 C# (net10.0). NuGet은 SQLite용 1개</span></div></li>
         <li><span class="ok">✓</span><div><b>터미널 기반</b><span>콘솔 출력과 ANSI 이스케이프(24비트 색 · 커서 이동)로 화면을 그림</span></div></li>
       </ul>
@@ -495,15 +579,15 @@ body.show-grid #grid { display: grid; grid-template-columns: repeat(auto-fill, m
 <span class="w">방 1001 2:2 전투 종료 (연승 1)</span></pre>
     </div>
   </div>
-  <aside class="notes">과목 제약 네 가지는 모두 충족합니다. 왼쪽이 실제 서버 코드입니다. 소켓을 직접 만들어 Bind와 Listen 뒤 AcceptAsync로 접속을 받고, 접속마다 세션과 Task를 하나씩 만듭니다. TCP는 메시지 경계가 없어서 받은 바이트를 줄바꿈까지 모아 명령 하나로 자르고, 256바이트를 넘으면 연결을 끊습니다. 보낼 때는 큐에 넣고 송신 루프가 SendAsync로 보냅니다. 오른쪽 아래는 시연 캡처 때의 실제 서버 기록입니다.</aside>
+  <aside class="notes">과목 제약 네 가지는 모두 충족합니다. 왼쪽 위가 실제 서버 코드입니다. 소켓을 직접 만들어 Bind와 Listen 뒤 AcceptAsync로 접속을 받고, 접속마다 세션과 Task를 하나씩 만듭니다. TCP는 메시지 경계가 없어서 받은 바이트를 줄바꿈까지 모아 명령 하나로 자르고, 256바이트를 넘으면 연결을 끊습니다. 아래 클라이언트는 같은 Socket으로 Connect하고, 받은 줄을 이벤트 큐에 넣어 처리 루프 하나가 화면 상태를 바꿉니다. 오른쪽 아래는 시연 때의 실제 서버 기록입니다.</aside>
 </section>
 
 <!-- ======================= 6. 구조 ======================= -->
 <section class="slide" data-title="시스템 구조">
   <header class="sh">
     <div class="eyebrow">05 · 시스템 구조</div>
-    <h2>상태를 바꾸는 곳은 한 군데뿐</h2>
-    <p class="lead">클라이언트는 이벤트 루프 하나, 서버는 방 관리자의 잠금 하나 안에서만 상태가 바뀐다. 그래서 출력이 섞이거나 방이 동시에 바뀌지 않는다.</p>
+    <h2>상태 머신 기반으로 방 관리</h2>
+    <p class="lead">서버는 접속마다 현재 상태(Nickname → Lobby → InRoom → InGame)가 명령을 해석하고, 상태 전환과 방 변경은 RoomManager의 잠금 하나 안에서만 일어난다. 클라이언트도 이벤트 루프 하나가 화면 상태를 바꾼다.</p>
   </header>
   <div class="lane" style="top:322px; --c:var(--cyan)">
     <div class="lt">클라이언트 · 플레이어마다 1개</div>
@@ -524,8 +608,8 @@ body.show-grid #grid { display: grid; grid-template-columns: repeat(auto-fill, m
     <div class="row">
       <div class="box"><b>Socket</b><span>Bind · Listen · Accept</span></div><i class="arr"></i>
       <div class="box"><b>ClientSession</b><span>줄 단위 수신</span></div><i class="arr"></i>
-      <div class="box"><b>상태 객체</b><span>HandleCommand</span></div><i class="arr"></i>
-      <div class="box key"><b>RoomManager</b><span>잠금 1개</span></div><i class="arr"></i>
+      <div class="box key"><b>상태 머신</b><span>Lobby → InRoom → InGame</span></div><i class="arr"></i>
+      <div class="box key"><b>RoomManager</b><span>잠금 1개 · 상태 전환</span></div><i class="arr"></i>
       <div class="box"><b>Battle 엔진</b><span>1:1 · 2:2</span></div><i class="arr"></i>
       <div class="box"><b>송신 큐</b><span>SendAsync</span></div>
     </div>
@@ -533,17 +617,212 @@ body.show-grid #grid { display: grid; grid-template-columns: repeat(auto-fill, m
   <div class="facts">
     <div class="fact"><b>줄 단위 텍스트 프로토콜</b><span><code>&lt;명령&gt; [인자] [JSON]</code> 한 줄, 클라이언트 → 서버 최대 256바이트. 명령·응답 41종은 README에 정리</span></div>
     <div class="fact"><b>포켓몬 목록 압축</b><span><span class="num">452,296B → 54,825B</span>JSON을 Brotli 압축 · Base64로 −88%, 접속 때 한 번</span></div>
-    <div class="fact"><b>전체 클래스 다이어그램</b><span>109개 형식(서버 30 · 클라이언트 61 · 공유 18)<br><code>docs/class-diagram.md</code></span></div>
+    <div class="fact"><b>상태 전환은 서버가 정한다</b><span>방 입장 · 준비 · 전투 시작 · 종료 때 RoomManager가 잠금 안에서 세션 상태를 바꾸고, 상태마다 받을 수 있는 명령이 다르다</span></div>
   </div>
-  <aside class="notes">구조의 핵심은 상태를 바꾸는 곳이 한 군데뿐이라는 것입니다. 클라이언트는 입력, 수신, 타이머가 이벤트를 큐에 넣기만 하고, 이벤트 루프 하나가 꺼내 현재 화면에 넘깁니다. 그래서 메뉴와 서버 메시지가 섞이지 않습니다. 서버는 방과 전투를 잠금 하나 안에서만 바꾸고, 응답은 송신 큐로 내보내 잠금 안에서 네트워크를 기다리지 않습니다. 접속 때 보내는 포켓몬 목록은 Brotli로 압축해 88%를 줄였습니다.</aside>
+  <aside class="notes">구조는 상태 머신 기반입니다. 서버는 접속마다 닉네임, 로비, 방, 게임 중 상태 객체가 명령을 해석하고, 상태 전환과 방 변경은 RoomManager의 잠금 하나 안에서만 일어납니다. 응답은 송신 큐로 내보내 잠금 안에서 네트워크를 기다리지 않습니다. 클라이언트도 이벤트 루프 하나가 화면 상태를 바꾸므로 메뉴와 서버 메시지가 섞이지 않습니다. 접속 때 보내는 포켓몬 목록은 Brotli로 압축해 88%를 줄였습니다.</aside>
+</section>
+
+<!-- ======================= 6-2. 클래스 다이어그램 ======================= -->
+<section class="slide" data-title="클래스 다이어그램">
+  <header class="sh">
+    <div class="eyebrow">05 · 시스템 구조 · 클래스 다이어그램</div>
+    <h2>주요 클래스 다이어그램</h2>
+  </header>
+  <div class="cdwrap">
+    <div>
+      <div class="cdfig"><svg class="cdsvg" viewBox="0 0 1168 472" role="img" aria-label="서버 주요 클래스 다이어그램" xmlns="http://www.w3.org/2000/svg" font-family="Apple SD Gothic Neo, Malgun Gothic, Noto Sans KR, sans-serif"><defs>
+<marker id="csopen" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="12" markerHeight="12" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+  <path d="M1,1 L11,6 L1,11" fill="none" stroke="#8d8e96" stroke-width="1.6"/></marker>
+<marker id="cstri" viewBox="0 0 16 16" refX="15" refY="8" markerWidth="16" markerHeight="16" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+  <path d="M1,1 L15,8 L1,15 Z" fill="#141518" stroke="#8d8e96" stroke-width="1.6"/></marker>
+<marker id="csdia" viewBox="0 0 20 12" refX="19" refY="6" markerWidth="20" markerHeight="12" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+  <path d="M1,6 L10,1 L19,6 L10,11 Z" fill="#f2f2f4" stroke="#f2f2f4" stroke-width="1"/></marker>
+</defs>
+<line x1="264.0" y1="68.0" x2="340.0" y2="68.0" stroke="#8d8e96" stroke-width="1.6" marker-end="url(#csopen)"/>
+<text x="302.0" y="60.0" font-size="16" text-anchor="middle" fill="#8d8e96">접속마다</text>
+<line x1="546.0" y1="68.0" x2="622.0" y2="68.0" stroke="#8d8e96" stroke-width="1.6" marker-end="url(#csopen)"/>
+<text x="584.0" y="60.0" font-size="16" text-anchor="middle" fill="#8d8e96">현재 상태</text>
+<line x1="904.0" y1="68.0" x2="828.0" y2="68.0" stroke="#8d8e96" stroke-width="1.6" marker-end="url(#cstri)"/>
+<line x1="725.0" y1="113.0" x2="725.0" y2="135.0" stroke="#8d8e96" stroke-width="1.6" stroke-dasharray="6,5" marker-end="url(#csopen)"/>
+<text x="768.6" y="130.0" font-size="16" text-anchor="middle" fill="#8d8e96">명령 위임</text>
+<line x1="828.0" y1="180.0" x2="904.0" y2="180.0" stroke="#8d8e96" stroke-width="1.6" marker-end="url(#csopen)"/>
+<line x1="828.0" y1="220.9" x2="918.9" y2="257.0" stroke="#8d8e96" stroke-width="1.6" stroke-dasharray="6,5" marker-end="url(#csopen)"/>
+<rect x="850.0" y="225.1" width="37.8" height="24" fill="#141518"/>
+<text x="868.9" y="243.1" font-size="16" text-anchor="middle" fill="#8d8e96">2:2</text>
+<line x1="725.0" y1="225.0" x2="725.0" y2="257.0" stroke="#8d8e96" stroke-width="1.6" marker-end="url(#csopen)"/>
+<text x="755.2" y="247.0" font-size="16" text-anchor="middle" fill="#8d8e96">rooms</text>
+<line x1="622.0" y1="292.0" x2="546.0" y2="292.0" stroke="#8d8e96" stroke-width="1.6" marker-end="url(#csopen)"/>
+<line x1="340.0" y1="292.0" x2="264.0" y2="292.0" stroke="#8d8e96" stroke-width="1.6" marker-end="url(#csopen)"/>
+<text x="302.0" y="284.0" font-size="16" text-anchor="middle" fill="#8d8e96">두 편</text>
+<line x1="546.0" y1="332.9" x2="636.9" y2="369.0" stroke="#8d8e96" stroke-width="1.6" marker-end="url(#csopen)"/>
+<line x1="161.0" y1="327.0" x2="161.0" y2="369.0" stroke="#8d8e96" stroke-width="1.6" marker-start="url(#csdia)"/>
+<text x="202.6" y="354.0" font-size="16" text-anchor="middle" fill="#8d8e96">자리 1~2</text>
+<line x1="161.0" y1="257.0" x2="161.0" y2="215.0" stroke="#8d8e96" stroke-width="1.6" marker-end="url(#csopen)"/>
+<line x1="264.0" y1="404.0" x2="340.0" y2="404.0" stroke="#8d8e96" stroke-width="1.6" marker-end="url(#csopen)"/>
+<text x="302.0" y="396.0" font-size="16" text-anchor="middle" fill="#8d8e96">출전</text>
+<line x1="249.1" y1="145.0" x2="340.0" y2="108.9" stroke="#8d8e96" stroke-width="1.6" marker-end="url(#csopen)"/>
+<rect x="251.6" y="115.0" width="85.8" height="24" fill="#141518"/>
+<text x="294.6" y="133.0" font-size="16" text-anchor="middle" fill="#8d8e96">AI면 없음</text>
+<rect x="58.0" y="33.0" width="206" height="70" rx="6" fill="#27282e" stroke="#5c5d66" stroke-width="1.6"/>
+<text x="161.0" y="64.0" font-size="19" font-weight="700" text-anchor="middle" fill="#f2f2f4">Program</text>
+<line x1="58.0" y1="74.0" x2="264.0" y2="74.0" stroke="#5c5d66" stroke-width="1"/>
+<text x="68.0" y="93.0" font-size="16" fill="#c3c4ca">+Main()</text>
+<rect x="340.0" y="22.5" width="206" height="91" rx="6" fill="#27282e" stroke="#5c5d66" stroke-width="1.6"/>
+<text x="443.0" y="53.5" font-size="19" font-weight="700" text-anchor="middle" fill="#f2f2f4">ClientSession</text>
+<line x1="340.0" y1="63.5" x2="546.0" y2="63.5" stroke="#5c5d66" stroke-width="1"/>
+<text x="350.0" y="82.5" font-size="16" fill="#c3c4ca">-Socket socket</text>
+<text x="350.0" y="103.5" font-size="16" fill="#c3c4ca">-Channel outgoing</text>
+<rect x="622.0" y="23.0" width="206" height="90" rx="6" fill="#27282e" stroke="#f4c542" stroke-width="2"/>
+<text x="725.0" y="51.0" font-size="16" text-anchor="middle" fill="#8d8e96">«abstract»</text>
+<text x="725.0" y="74.0" font-size="19" font-weight="700" text-anchor="middle" fill="#f4c542">ClientState</text>
+<line x1="622.0" y1="84.0" x2="828.0" y2="84.0" stroke="#f4c542" stroke-width="1"/>
+<text x="632.0" y="103.0" font-size="16" fill="#c3c4ca">+HandleCommand()</text>
+<rect x="904.0" y="33.0" width="206" height="70" rx="6" fill="#27282e" stroke="#5c5d66" stroke-width="1.6"/>
+<text x="1007.0" y="64.0" font-size="19" font-weight="700" text-anchor="middle" fill="#f2f2f4">Nickname · Lobby</text>
+<text x="1007.0" y="87.0" font-size="19" font-weight="700" text-anchor="middle" fill="#f2f2f4">InRoom · InGame</text>
+<rect x="58.0" y="145.0" width="206" height="70" rx="6" fill="#27282e" stroke="#5c5d66" stroke-width="1.6"/>
+<text x="161.0" y="176.0" font-size="19" font-weight="700" text-anchor="middle" fill="#f2f2f4">BattlePlayer</text>
+<line x1="58.0" y1="186.0" x2="264.0" y2="186.0" stroke="#5c5d66" stroke-width="1"/>
+<text x="68.0" y="205.0" font-size="16" fill="#c3c4ca">+Session</text>
+<rect x="622.0" y="135.0" width="206" height="90" rx="6" fill="#27282e" stroke="#f4c542" stroke-width="2"/>
+<text x="725.0" y="163.0" font-size="16" text-anchor="middle" fill="#8d8e96">«partial»</text>
+<text x="725.0" y="186.0" font-size="19" font-weight="700" text-anchor="middle" fill="#f4c542">RoomManager</text>
+<line x1="622.0" y1="196.0" x2="828.0" y2="196.0" stroke="#f4c542" stroke-width="1"/>
+<text x="632.0" y="215.0" font-size="16" fill="#c3c4ca">-roomsLock</text>
+<rect x="904.0" y="145.0" width="206" height="70" rx="6" fill="#27282e" stroke="#5c5d66" stroke-width="1.6"/>
+<text x="1007.0" y="176.0" font-size="19" font-weight="700" text-anchor="middle" fill="#f2f2f4">Ranking</text>
+<line x1="904.0" y1="186.0" x2="1110.0" y2="186.0" stroke="#5c5d66" stroke-width="1"/>
+<text x="914.0" y="205.0" font-size="16" fill="#c3c4ca">+Record() Top()</text>
+<rect x="58.0" y="257.0" width="206" height="70" rx="6" fill="#27282e" stroke="#5c5d66" stroke-width="1.6"/>
+<text x="161.0" y="288.0" font-size="19" font-weight="700" text-anchor="middle" fill="#f2f2f4">BattleSide</text>
+<line x1="58.0" y1="298.0" x2="264.0" y2="298.0" stroke="#5c5d66" stroke-width="1"/>
+<text x="68.0" y="317.0" font-size="16" fill="#c3c4ca">+편 효과 · 설치기</text>
+<rect x="340.0" y="247.0" width="206" height="90" rx="6" fill="#27282e" stroke="#f4c542" stroke-width="2"/>
+<text x="443.0" y="275.0" font-size="16" text-anchor="middle" fill="#8d8e96">«partial»</text>
+<text x="443.0" y="298.0" font-size="19" font-weight="700" text-anchor="middle" fill="#f4c542">Battle</text>
+<line x1="340.0" y1="308.0" x2="546.0" y2="308.0" stroke="#f4c542" stroke-width="1"/>
+<text x="350.0" y="327.0" font-size="16" fill="#c3c4ca">+ResolveTurn()</text>
+<rect x="622.0" y="257.0" width="206" height="70" rx="6" fill="#27282e" stroke="#5c5d66" stroke-width="1.6"/>
+<text x="725.0" y="288.0" font-size="19" font-weight="700" text-anchor="middle" fill="#f2f2f4">GameRoom</text>
+<line x1="622.0" y1="298.0" x2="828.0" y2="298.0" stroke="#5c5d66" stroke-width="1"/>
+<text x="632.0" y="317.0" font-size="16" fill="#c3c4ca">+Mode · Host · Guest</text>
+<rect x="904.0" y="257.0" width="206" height="70" rx="6" fill="#27282e" stroke="#5c5d66" stroke-width="1.6"/>
+<text x="1007.0" y="288.0" font-size="19" font-weight="700" text-anchor="middle" fill="#f2f2f4">AiTeamBuilder</text>
+<text x="1007.0" y="311.0" font-size="19" font-weight="700" text-anchor="middle" fill="#f2f2f4">AiBrain</text>
+<rect x="58.0" y="369.0" width="206" height="70" rx="6" fill="#27282e" stroke="#5c5d66" stroke-width="1.6"/>
+<text x="161.0" y="400.0" font-size="19" font-weight="700" text-anchor="middle" fill="#f2f2f4">BattleSlot</text>
+<line x1="58.0" y1="410.0" x2="264.0" y2="410.0" stroke="#5c5d66" stroke-width="1"/>
+<text x="68.0" y="429.0" font-size="16" fill="#c3c4ca">+ChosenMove</text>
+<rect x="340.0" y="369.0" width="206" height="70" rx="6" fill="#27282e" stroke="#5c5d66" stroke-width="1.6"/>
+<text x="443.0" y="400.0" font-size="19" font-weight="700" text-anchor="middle" fill="#f2f2f4">BattlePokemon</text>
+<line x1="340.0" y1="410.0" x2="546.0" y2="410.0" stroke="#5c5d66" stroke-width="1"/>
+<text x="350.0" y="429.0" font-size="16" fill="#c3c4ca">+Hp · Status · Moves</text>
+<rect x="612.0" y="369.0" width="226" height="70" rx="6" fill="#27282e" stroke="#5c5d66" stroke-width="1.6"/>
+<text x="725.0" y="400.0" font-size="19" font-weight="700" text-anchor="middle" fill="#f2f2f4">GameData</text>
+<line x1="612.0" y1="410.0" x2="838.0" y2="410.0" stroke="#5c5d66" stroke-width="1"/>
+<text x="622.0" y="429.0" font-size="16" fill="#c3c4ca">+PokemonById · Moves</text></svg><span class="cdtag" style="--c:var(--red); right:26px; bottom:34px"><i></i>서버</span></div>
+      <div class="cdfig"><svg class="cdsvg" viewBox="0 0 1168 472" role="img" aria-label="클라이언트 주요 클래스 다이어그램" xmlns="http://www.w3.org/2000/svg" font-family="Apple SD Gothic Neo, Malgun Gothic, Noto Sans KR, sans-serif"><defs>
+<marker id="ccopen" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="12" markerHeight="12" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+  <path d="M1,1 L11,6 L1,11" fill="none" stroke="#8d8e96" stroke-width="1.6"/></marker>
+<marker id="cctri" viewBox="0 0 16 16" refX="15" refY="8" markerWidth="16" markerHeight="16" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+  <path d="M1,1 L15,8 L1,15 Z" fill="#141518" stroke="#8d8e96" stroke-width="1.6"/></marker>
+<marker id="ccdia" viewBox="0 0 20 12" refX="19" refY="6" markerWidth="20" markerHeight="12" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+  <path d="M1,6 L10,1 L19,6 L10,11 Z" fill="#f2f2f4" stroke="#f2f2f4" stroke-width="1"/></marker>
+</defs>
+<line x1="249.1" y1="145.0" x2="340.0" y2="108.9" stroke="#8d8e96" stroke-width="1.6" marker-end="url(#ccopen)"/>
+<rect x="257.1" y="115.0" width="75.0" height="24" fill="#141518"/>
+<text x="294.6" y="133.0" font-size="16" text-anchor="middle" fill="#8d8e96">Channel</text>
+<line x1="264.0" y1="180.0" x2="330.0" y2="180.0" stroke="#8d8e96" stroke-width="1.6" marker-end="url(#ccopen)"/>
+<text x="297.0" y="172.0" font-size="16" text-anchor="middle" fill="#8d8e96">현재 상태</text>
+<line x1="636.9" y1="103.0" x2="556.0" y2="135.1" stroke="#8d8e96" stroke-width="1.6" marker-end="url(#cctri)"/>
+<line x1="622.0" y1="180.0" x2="556.0" y2="180.0" stroke="#8d8e96" stroke-width="1.6" marker-end="url(#cctri)"/>
+<line x1="636.9" y1="257.0" x2="556.0" y2="224.9" stroke="#8d8e96" stroke-width="1.6" marker-end="url(#cctri)"/>
+<line x1="828.0" y1="180.0" x2="904.0" y2="180.0" stroke="#8d8e96" stroke-width="1.6" marker-end="url(#ccopen)"/>
+<line x1="813.1" y1="145.0" x2="904.0" y2="108.9" stroke="#8d8e96" stroke-width="1.6" stroke-dasharray="6,5" marker-end="url(#ccopen)"/>
+<line x1="813.1" y1="215.0" x2="918.9" y2="257.0" stroke="#8d8e96" stroke-width="1.6" stroke-dasharray="6,5" marker-end="url(#ccopen)"/>
+<line x1="249.1" y1="215.0" x2="354.9" y2="257.0" stroke="#8d8e96" stroke-width="1.6" marker-end="url(#ccopen)"/>
+<line x1="443.0" y1="327.0" x2="443.0" y2="370.5" stroke="#8d8e96" stroke-width="1.6" stroke-dasharray="6,5" marker-end="url(#ccopen)"/>
+<line x1="161.0" y1="215.0" x2="161.0" y2="258.5" stroke="#8d8e96" stroke-width="1.6" marker-end="url(#ccopen)"/>
+<line x1="161.0" y1="369.0" x2="161.0" y2="325.5" stroke="#8d8e96" stroke-width="1.6" stroke-dasharray="6,5" marker-end="url(#cctri)"/>
+<rect x="340.0" y="23.0" width="206" height="90" rx="6" fill="#27282e" stroke="#5c5d66" stroke-width="1.6"/>
+<text x="443.0" y="51.0" font-size="16" text-anchor="middle" fill="#8d8e96">«record»</text>
+<text x="443.0" y="74.0" font-size="19" font-weight="700" text-anchor="middle" fill="#f2f2f4">ClientEvent</text>
+<line x1="340.0" y1="84.0" x2="546.0" y2="84.0" stroke="#5c5d66" stroke-width="1"/>
+<text x="350.0" y="103.0" font-size="16" fill="#c3c4ca">입력 · 서버 · 타이머</text>
+<rect x="622.0" y="33.0" width="206" height="70" rx="6" fill="#27282e" stroke="#5c5d66" stroke-width="1.6"/>
+<text x="725.0" y="64.0" font-size="19" font-weight="700" text-anchor="middle" fill="#f2f2f4">Nickname · Lobby</text>
+<text x="725.0" y="87.0" font-size="19" font-weight="700" text-anchor="middle" fill="#f2f2f4">InRoom State</text>
+<rect x="904.0" y="23.0" width="206" height="90" rx="6" fill="#27282e" stroke="#5c5d66" stroke-width="1.6"/>
+<text x="1007.0" y="51.0" font-size="16" text-anchor="middle" fill="#8d8e96">«static»</text>
+<text x="1007.0" y="74.0" font-size="19" font-weight="700" text-anchor="middle" fill="#f2f2f4">PartyStore</text>
+<line x1="904.0" y1="84.0" x2="1110.0" y2="84.0" stroke="#5c5d66" stroke-width="1"/>
+<text x="914.0" y="103.0" font-size="16" fill="#c3c4ca">+Save() Load()</text>
+<rect x="58.0" y="145.0" width="206" height="70" rx="6" fill="#27282e" stroke="#f4c542" stroke-width="2"/>
+<text x="161.0" y="176.0" font-size="19" font-weight="700" text-anchor="middle" fill="#f4c542">Program</text>
+<line x1="58.0" y1="186.0" x2="264.0" y2="186.0" stroke="#f4c542" stroke-width="1"/>
+<text x="68.0" y="205.0" font-size="16" fill="#c3c4ca">-ProcessEventsAsync()</text>
+<rect x="330.0" y="124.5" width="226" height="111" rx="6" fill="#27282e" stroke="#f4c542" stroke-width="2"/>
+<text x="443.0" y="152.5" font-size="16" text-anchor="middle" fill="#8d8e96">«abstract»</text>
+<text x="443.0" y="175.5" font-size="19" font-weight="700" text-anchor="middle" fill="#f4c542">ClientState</text>
+<line x1="330.0" y1="185.5" x2="556.0" y2="185.5" stroke="#f4c542" stroke-width="1"/>
+<text x="340.0" y="204.5" font-size="16" fill="#c3c4ca">+HandleCommand()</text>
+<text x="340.0" y="225.5" font-size="16" fill="#c3c4ca">+HandleServerMessage()</text>
+<rect x="622.0" y="145.0" width="206" height="70" rx="6" fill="#27282e" stroke="#5c5d66" stroke-width="1.6"/>
+<text x="725.0" y="176.0" font-size="19" font-weight="700" text-anchor="middle" fill="#f2f2f4">InGameState</text>
+<line x1="622.0" y1="186.0" x2="828.0" y2="186.0" stroke="#5c5d66" stroke-width="1"/>
+<text x="632.0" y="205.0" font-size="16" fill="#c3c4ca">1:1 선택 · 전투 · 결과</text>
+<rect x="904.0" y="135.0" width="206" height="90" rx="6" fill="#27282e" stroke="#5c5d66" stroke-width="1.6"/>
+<text x="1007.0" y="163.0" font-size="16" text-anchor="middle" fill="#8d8e96">«record»</text>
+<text x="1007.0" y="186.0" font-size="19" font-weight="700" text-anchor="middle" fill="#f2f2f4">BattleView</text>
+<line x1="904.0" y1="196.0" x2="1110.0" y2="196.0" stroke="#5c5d66" stroke-width="1"/>
+<text x="914.0" y="215.0" font-size="16" fill="#c3c4ca">Shared 프로토콜 형식</text>
+<rect x="58.0" y="258.5" width="206" height="67" rx="6" fill="#27282e" stroke="#5c5d66" stroke-width="1.6"/>
+<text x="161.0" y="286.5" font-size="16" text-anchor="middle" fill="#8d8e96">«interface»</text>
+<text x="161.0" y="309.5" font-size="19" font-weight="700" text-anchor="middle" fill="#f2f2f4">ISoundManager</text>
+<rect x="340.0" y="257.0" width="206" height="70" rx="6" fill="#27282e" stroke="#5c5d66" stroke-width="1.6"/>
+<text x="443.0" y="288.0" font-size="19" font-weight="700" text-anchor="middle" fill="#f2f2f4">ConsoleRender</text>
+<text x="443.0" y="311.0" font-size="19" font-weight="700" text-anchor="middle" fill="#f2f2f4">Threads</text>
+<rect x="618.0" y="257.0" width="214" height="70" rx="6" fill="#27282e" stroke="#5c5d66" stroke-width="1.6"/>
+<text x="725.0" y="288.0" font-size="19" font-weight="700" text-anchor="middle" fill="#f2f2f4">DoubleBattleState</text>
+<line x1="618.0" y1="298.0" x2="832.0" y2="298.0" stroke="#5c5d66" stroke-width="1"/>
+<text x="628.0" y="317.0" font-size="16" fill="#c3c4ca">2:2 화면 · 대상</text>
+<rect x="904.0" y="257.0" width="206" height="70" rx="6" fill="#27282e" stroke="#5c5d66" stroke-width="1.6"/>
+<text x="1007.0" y="288.0" font-size="19" font-weight="700" text-anchor="middle" fill="#f2f2f4">BattleAnimation</text>
+<text x="1007.0" y="311.0" font-size="19" font-weight="700" text-anchor="middle" fill="#f2f2f4">Manager</text>
+<rect x="58.0" y="369.0" width="206" height="70" rx="6" fill="#27282e" stroke="#5c5d66" stroke-width="1.6"/>
+<text x="161.0" y="400.0" font-size="19" font-weight="700" text-anchor="middle" fill="#f2f2f4">SoundManager</text>
+<line x1="58.0" y1="410.0" x2="264.0" y2="410.0" stroke="#5c5d66" stroke-width="1"/>
+<text x="68.0" y="429.0" font-size="16" fill="#c3c4ca">FMOD</text>
+<rect x="340.0" y="370.5" width="206" height="67" rx="6" fill="#27282e" stroke="#5c5d66" stroke-width="1.6"/>
+<text x="443.0" y="398.5" font-size="16" text-anchor="middle" fill="#8d8e96">«static»</text>
+<text x="443.0" y="421.5" font-size="19" font-weight="700" text-anchor="middle" fill="#f2f2f4">InGameRenderer</text></svg><span class="cdtag" style="--c:var(--cyan); left:28px; top:46px"><i></i>클라이언트</span></div>
+    </div>
+    <div class="cdside">
+      <h3>읽는 법</h3>
+      <ul class="lgd">
+        <li><svg width="50" height="16" viewBox="0 0 50 16" aria-hidden="true"><line x1="2" y1="8" x2="44" y2="8" stroke="#8d8e96" stroke-width="1.6"/><path d="M37,3 L45,8 L37,13" fill="none" stroke="#8d8e96" stroke-width="1.6"/></svg>필드로 가짐</li>
+        <li><svg width="50" height="16" viewBox="0 0 50 16" aria-hidden="true"><line x1="2" y1="8" x2="44" y2="8" stroke="#8d8e96" stroke-width="1.6" stroke-dasharray="5,4"/><path d="M37,3 L45,8 L37,13" fill="none" stroke="#8d8e96" stroke-width="1.6"/></svg>사용</li>
+        <li><svg width="50" height="16" viewBox="0 0 50 16" aria-hidden="true"><line x1="2" y1="8" x2="38" y2="8" stroke="#8d8e96" stroke-width="1.6"/><path d="M38,2 L48,8 L38,14 Z" fill="#141518" stroke="#8d8e96" stroke-width="1.6"/></svg>상속 · 구현</li>
+        <li><svg width="50" height="16" viewBox="0 0 50 16" aria-hidden="true"><line x1="14" y1="8" x2="44" y2="8" stroke="#8d8e96" stroke-width="1.6"/><path d="M1,8 L7.5,3.5 L14,8 L7.5,12.5 Z" fill="#f2f2f4"/></svg>포함</li>
+      </ul>
+      <h3>흐름</h3>
+      <ol class="cdflow">
+        <li style="--c:var(--red)"><b>서버</b> 접속마다 <code>ClientSession</code>이 생기고, 현재 상태(<code>ClientState</code>)가 명령을 해석해 <code>RoomManager</code>에 맡긴다</li>
+        <li style="--c:var(--red)"><b>전투</b> <code>GameRoom</code>이 <code>Battle</code>을 가지고, 편 2개 → 자리 1~2개 → 포켓몬. 2:2의 AI 편은 세션 없이 <code>AiBrain</code>이 고른다</li>
+        <li style="--c:var(--cyan)"><b>클라이언트</b> <code>Program</code>의 처리 루프가 <code>ClientEvent</code>를 꺼내 현재 화면 상태에 넘기고, 화면은 서버가 보낸 <code>BattleView</code>로 그린다</li>
+      </ol>
+      <p class="cdnote">보고서 그림 2 · 3과 같은 요약도. 노란 테두리는 핵심 클래스.<br>전체 109개 형식(서버 30 · 클라이언트 61 · 공유 18)은 <code>docs/class-diagram.md</code></p>
+    </div>
+  </div>
+  <aside class="notes">보고서에 넣은 클래스 다이어그램입니다. 서버는 ClientSession의 상태 객체가 명령을 RoomManager에 맡기고, 방은 Battle 엔진을, Battle은 편 둘과 자리 한두 개를 가집니다. AI 편은 세션 없이 AiBrain이 행동을 고릅니다. 클라이언트는 Program의 처리 루프가 이벤트를 현재 화면 상태에 넘깁니다. 전체 109개 형식은 저장소의 class-diagram 문서에 있습니다.</aside>
 </section>
 
 <!-- ======================= 7. 전투 엔진 ======================= -->
 <section class="slide" data-title="전투 엔진과 2:2">
   <header class="sh">
     <div class="eyebrow">06 · 전투 엔진과 2:2 AI 대전</div>
-    <h2>1:1과 2:2가 같은 전투 엔진을 쓴다</h2>
-    <p class="lead">방 관리 코드 안에 있던 전투 규칙을 Battle 엔진(partial 13개 파일)으로 떼어 내고, 2:2는 편마다 자리를 둘로 늘렸다.</p>
+    <h2>1:1과 2:2가 같은 전투 시스템 사용</h2>
+    <p class="lead">RoomManager 안에 있던 전투 규칙을 Battle 엔진(partial 13개 파일)으로 떼어 내고, 2:2는 팀마다 자리를 둘로 늘렸다.</p>
   </header>
   <div class="eng">
     <div class="tl">
@@ -566,13 +845,72 @@ body.show-grid #grid { display: grid; grid-template-columns: repeat(auto-fill, m
       <div class="pills">
         <span><b>단일 대상</b> → <code>TARGET 1~3</code>으로 고름</span>
         <span><b>다중 대상</b> → DB 대상 정보대로</span>
-        <span><b>AI</b> 최종 진화체 6마리 · 무작위 행동</span>
+        <span><b>AI 팀</b> 규칙대로 만든 6마리 (다음 장)</span>
         <span><b>승리</b> 연승 +1 → 회복 후 다음 AI</span>
       </div>
     </div>
   </div>
-  <aside class="notes">2:2를 넣으면서 가장 큰 작업이 전투 엔진 분리였습니다. 원래 전투 규칙이 방 관리 코드 안에 상대는 하나라는 전제로 들어 있었는데, 이걸 Battle 엔진으로 떼어 1:1과 2:2가 같은 규칙을 씁니다.
-한 턴은 모든 자리의 행동이 모이면 한 번에 처리합니다. 교체를 먼저 하고, 우선도와 스피드 순으로 메가진화와 기술을 처리한 뒤 턴 끝 효과를 적용합니다. 2:2에서는 단일 대상 기술의 대상을 고르고, AI는 지금은 무작위로 행동합니다.</aside>
+  <aside class="notes">2:2를 넣으면서 가장 큰 작업이 전투 엔진 분리였습니다. 원래 전투 규칙이 RoomManager 안에 상대는 하나라는 전제로 들어 있었는데, 이걸 Battle 엔진으로 떼어 1:1과 2:2가 같은 전투 시스템을 씁니다.
+한 턴은 모든 자리의 행동이 모이면 한 번에 처리합니다. 교체를 먼저 하고, 우선도와 스피드 순으로 메가진화와 기술을 처리한 뒤 턴 끝 효과를 적용합니다. 2:2에서는 팀마다 자리가 둘이고, 단일 대상 기술은 대상을 고릅니다. AI 팀을 만드는 규칙은 다음 장에서 보겠습니다.</aside>
+</section>
+
+<!-- ======================= 7-2. 2:2 규칙 ======================= -->
+<section class="slide" data-title="2:2 AI 대전 규칙">
+  <header class="sh">
+    <div class="eyebrow">06 · 2:2 AI 대전 규칙</div>
+    <h2>둘이 3마리씩, AI 6마리와 6:6</h2>
+    <p class="lead">AI 팀은 판마다 서버가 규칙대로 새로 만든다. 이길 때마다 1점을 얻고, 최고 기록을 랭킹에 남긴다.</p>
+  </header>
+  <div class="rules">
+    <div class="who">
+      <h3 style="--c:var(--blue)"><i></i>플레이어</h3>
+      <ol class="rl">
+        <li><b>2명이 한 팀, 각자 3마리</b><span>AI 6마리와 6:6 더블배틀. 각자 자기 자리만 조종하고, 내 3마리가 모두 쓰러지면 팀원 혼자 이어 간다.</span></li>
+        <li><b>메가진화는 플레이어마다 1마리</b><span>한 전투에 한 번. 리자몽 · 뮤츠는 X · Y 중에서 고른다.</span></li>
+        <li><b>AI를 이길 때마다 1점</b><span>둘 다 진행하기를 고르면 회복한 뒤 새 AI 팀과 다음 판. 닉네임별 최고 연승을 랭킹에 기록한다.</span></li>
+      </ol>
+<pre class="log"><span class="h"># 2:2 승리 화면 (실제 출력, 발췌)</span>
+상대 포켓몬  앗차키 쓰러짐 · 메가이어롭 쓰러짐
+            메가메타그로스 쓰러짐 · 누오 쓰러짐
+            쥬피썬더 쓰러짐 · 비나방 쓰러짐
+1. 진행하기  2. 나가기
+<span class="w">승리! AI를 모두 쓰러뜨렸습니다. 1연승! (+1점)</span></pre>
+    </div>
+    <div class="who">
+      <h3 style="--c:var(--red)"><i></i>AI</h3>
+      <div class="aigrid">
+        <div>
+          <div class="mvh">기술 4개 · 모든 기술을 배울 수 있다<small>후보는 6세대 기술 중 항상 실패하는 기술을 뺀 것, 공격기는 위력 70 이상</small></div>
+          <ol class="slots">
+            <li><div><b>자속 타입 공격기</b><span>이중 타입이면 둘 중 하나를 무작위로</span></div></li>
+            <li><div><b>약점 견제 공격기</b><span>자기 약점 타입을 잡는 타입. 이중 타입이면 가장 크게 받는 약점</span></div></li>
+            <li><div><b>변화기</b><span>능력치 · 날씨 · 필드 등</span></div></li>
+            <li><div><b>나머지 1개는 무작위</b><span>남은 공격기 중에서</span></div></li>
+          </ol>
+        </div>
+        <div class="ex">
+          <div class="exhead">
+            <img src="Posix_최종발표_files/img/ai_team_example.jpg" alt="2:2 화면에 나온 AI의 메가이어롭">
+            <div><div class="exh">예) 메가이어롭</div><div class="exty"><span class="ty" style="--t:#A8A77A">노말</span><span class="ty" style="--t:#C22E28">격투</span></div>
+            <small>실제 2:2에 나온 AI. 처음부터 메가 상태</small></div>
+          </div>
+          <ul class="exm">
+            <li><em>1</em><span>암해머</span><span><i class="ty" style="--t:#C22E28">격투</i></span><small>자속</small></li>
+            <li><em>2</em><span>사이코커터</span><span><i class="ty" style="--t:#F95587">에스퍼</i></span><small>격투 약점 견제</small></li>
+            <li><em>3</em><span>흑안개</span><span><i class="ty" style="--t:#96D9D6">얼음</i></span><small>변화기</small></li>
+            <li><em>4</em><span>방전</span><span><i class="ty" style="--t:#F7D02C">전기</i></span><small>무작위</small></li>
+          </ul>
+          <p class="exnote">2배 약점 격투 · 비행 · 에스퍼 · 페어리 중 격투를 골라, 격투를 잡는 에스퍼 기술을 넣었다.</p>
+        </div>
+      </div>
+      <div class="aifacts">
+        <div><b>최종 진화체만 등장</b>전설 · 환상 포함, 한 팀에 같은 종은 없다</div>
+        <div><b>메가 상태로 등장</b>메가진화할 수 있으면 처음부터 메가 폼</div>
+        <div><b>AI도 교체</b>쓰러지면 남은 포켓몬 중에서 내보낸다</div>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">2:2 AI 대전 규칙입니다. 두 명이 세 마리씩 골라 AI 여섯 마리와 6대6으로 싸우고, 메가진화는 플레이어마다 한 마리입니다. AI를 이길 때마다 1점을 얻어 최고 기록이 랭킹에 남습니다. AI 팀은 판마다 서버가 새로 만듭니다. 최종 진화체만 나오고, 메가진화할 수 있으면 처음부터 메가 상태입니다. 기술은 자속 공격기, 약점 견제 기술, 변화기, 무작위 하나를 넣습니다. 오른쪽 메가이어롭은 격투 약점을 잡으려고 에스퍼 기술 사이코커터를 가졌습니다. AI도 포켓몬이 쓰러지면 남은 포켓몬을 내보냅니다.</aside>
 </section>
 
 <!-- ======================= 8. 문제와 해결 ======================= -->
@@ -609,31 +947,19 @@ body.show-grid #grid { display: grid; grid-template-columns: repeat(auto-fill, m
     <div class="eyebrow">08 · 팀 협업 및 관리</div>
     <h2>브랜치 → PR → 테스트 통과 → main</h2>
   </header>
-  <div class="collab">
+  <div class="collab one">
     <div>
-      <div class="flow">
-        <div class="fb">개인 브랜치<span>사람마다</span></div><i class="arr"></i>
-        <div class="fb">PR 18개<span>#1 ~ #18</span></div><i class="arr"></i>
-        <div class="fb key">run_all.py --replay<span>전투 코드 변경 시</span></div><i class="arr"></i>
-        <div class="fb">main<span>병합</span></div>
+      <div class="flow wide">
+        <div class="fb">개인 브랜치<span>사람마다 브랜치에서 작업</span></div><i class="arr"></i>
+        <div class="fb">PR 18개<span>#1 ~ #18, 11/03 – 12/03</span></div><i class="arr"></i>
+        <div class="fb key">run_all.py --replay<span>전투 코드를 바꾼 PR은 필수</span></div><i class="arr"></i>
+        <div class="fb">main<span>통과한 뒤 병합</span></div>
       </div>
       <div class="cards">
         <div class="card"><b>README = 프로토콜 문서</b><p>명령 · 응답과 테스트 방법을 기능과 함께 고쳐, 다른 사람의 브랜치를 받아도 무엇이 바뀌었는지 바로 안다.</p></div>
         <div class="card"><b>큰 변경은 설계 문서 먼저</b><p>엔진 분리 · 2:2처럼 큰 작업은 <code>docs/design/</code>에 먼저 쓰고 시작했다. 소통은 카카오톡 · PR · 대면 회의.</p></div>
         <div class="card"><b>AI 도구</b><p>데이터 가공 · 문서 · 테스트 스크립트 · 코드 리뷰에 썼고, 규칙 · 설계 결정과 최종 검증은 팀원이 했다.</p></div>
       </div>
-    </div>
-    <div class="roles">
-      <h3>역할과 커밋</h3>
-      <div class="role" style="--c:var(--blue)"><div class="top"><span class="name">심형준</span><span class="bar"><i style="width:48%"></i></span><span class="cnt">16</span></div>
-        <p>통신 · 세션, 이벤트 구조 · 렌더링, 사운드, 전투 · 더블 배틀 연출, 메가진화 X·Y</p></div>
-      <div class="role" style="--c:var(--red)"><div class="top"><span class="name">김영인</span><span class="bar"><i style="width:100%"></i></span><span class="cnt">33</span></div>
-        <p>전투 규칙 · 6세대 기술, 엔진 분리, 테스트 자동화 · 녹화 비교, 2:2 AI 대전 · 랭킹</p></div>
-      <div class="role" style="--c:var(--green)"><div class="top"><span class="name">배성동</span><span class="bar"><i style="width:6%"></i></span><span class="cnt">2</span></div>
-        <p>테스트 · 버그 찾기, 기술 이펙트 · 대기 동작 연출</p></div>
-      <div class="role" style="--c:var(--purple)"><div class="top"><span class="name">이상희</span><span class="bar"><i style="width:64%"></i></span><span class="cnt">21</span></div>
-        <p>macOS 실행, 방 · 항복 · 재도전 · 제한시간, 목록 압축, 팀 선택 · 미리보기 · 파티 저장, 보고서</p></div>
-      <small>커밋은 병합 커밋을 뺀 main 기준 72개 (12/03)</small>
     </div>
   </div>
   <div class="prtl">
@@ -661,13 +987,13 @@ body.show-grid #grid { display: grid; grid-template-columns: repeat(auto-fill, m
       <div class="pr" style="--c:var(--blue)"><span class="n">#18</span><span class="t">인코딩</span><span class="d">12/03</span><span class="c">커밋 1</span></div>
     </div>
   </div>
-  <aside class="notes">협업은 각자 브랜치에서 작업해 PR로 합쳤고, 12월 3일까지 18개 PR을 main에 병합했습니다. 아래 줄이 병합 순서인데, 중간 발표 뒤 12월 1일부터 사흘 동안 2:2와 팀 미리보기 같은 큰 PR이 몰렸습니다. 전투 코드를 크게 바꾼 PR은 녹화 비교까지 통과한 뒤에 합쳤습니다. README를 프로토콜 문서로 유지해 기능과 함께 고쳤고, 큰 변경은 설계 문서를 먼저 썼습니다. 역할은 오른쪽과 같습니다. AI 도구는 데이터 가공과 문서, 테스트 스크립트, 코드 리뷰에 썼고, 규칙과 설계 결정, 최종 검증은 직접 했습니다.</aside>
+  <aside class="notes">협업은 각자 브랜치에서 작업해 PR로 합쳤고, 12월 3일까지 18개 PR을 main에 병합했습니다. 아래 줄이 병합 순서인데, 중간 발표 뒤 12월 1일부터 사흘 동안 2:2와 팀 미리보기 같은 큰 PR이 몰렸습니다. 전투 코드를 크게 바꾼 PR은 녹화 비교까지 통과한 뒤에 합쳤습니다. README를 프로토콜 문서로 유지해 기능과 함께 고쳤고, 큰 변경은 설계 문서를 먼저 썼습니다. AI 도구는 데이터 가공과 문서, 테스트 스크립트, 코드 리뷰에 썼고, 규칙과 설계 결정, 최종 검증은 직접 했습니다.</aside>
 </section>
 
 <!-- ======================= 10. 회고 ======================= -->
-<section class="slide" data-title="회고와 향후 계획">
+<section class="slide" data-title="진척도와 회고">
   <header class="sh">
-    <div class="eyebrow">09 · 진척도 · 회고 · 향후 계획</div>
+    <div class="eyebrow">09 · 진척도 · 회고</div>
     <h2>계획한 기능은 특성 · 지닌 도구를 빼고 모두 끝냈다</h2>
   </header>
   <div class="retro">
@@ -676,28 +1002,23 @@ body.show-grid #grid { display: grid; grid-template-columns: repeat(auto-fill, m
       <div class="pg"><span>통신 · 세션 · 방 · 제한시간</span><span class="bar"><i style="width:100%"></i></span><span class="v">100%</span></div>
       <div class="pg"><span>1:1 전투 규칙 (기술 598개)</span><span class="bar"><i style="width:100%"></i></span><span class="v">100%</span></div>
       <div class="pg"><span>메가진화 48폼</span><span class="bar"><i style="width:100%"></i></span><span class="v">100%</span></div>
-      <div class="pg part"><span>2:2 AI 대전 (AI 판단은 무작위)</span><span class="bar"><i style="width:90%"></i></span><span class="v">90%</span></div>
+      <div class="pg"><span>2:2 AI 대전 · 연승 · 랭킹</span><span class="bar"><i style="width:100%"></i></span><span class="v">100%</span></div>
       <div class="pg"><span>클라이언트 화면 · 연출 · 소리</span><span class="bar"><i style="width:100%"></i></span><span class="v">100%</span></div>
       <div class="pg"><span>자동 테스트 · 녹화 비교</span><span class="bar"><i style="width:100%"></i></span><span class="v">100%</span></div>
       <div class="pg zero"><span>특성 · 지닌 도구</span><span class="bar"><i style="width:0"></i></span><span class="v">0%</span></div>
-      <div class="extra">
-        <div><b>계획에 없던 것을 더했다</b>2:2 AI 대전 · 연승 랭킹, 통합 테스트 자동화와 녹화 비교</div>
-        <div><b>테스트를 앞당겼다</b>계획(12/07–13)보다 먼저 11/25에 자동화하고, 그 위에서 엔진 분리와 2:2를 넣었다</div>
-      </div>
     </div>
     <div>
       <h3>배운 점</h3>
       <div class="lesson"><span class="i">01</span><div><b>녹화 비교를 먼저 만든 덕에 큰 구조 변경을 할 수 있었다</b><p>수천 줄을 옮긴 엔진 분리도 1:1 메시지가 그대로라는 확인으로 안심하고 2:2를 얹었다.</p></div></div>
       <div class="lesson"><span class="i">02</span><div><b>README를 프로토콜 문서로 유지해 이어받기 쉬웠다</b><p>다른 사람의 브랜치를 받아도 무엇이 바뀌었는지 바로 알 수 있었다.</p></div></div>
       <div class="lesson"><span class="i">03</span><div><b>PR 전에는 전체 테스트를 돌려야 한다</b><p>화면 기능을 넣으며 빠뜨렸다가 테스트 5묶음이 깨졌다(07의 4번).</p></div></div>
-      <div class="next">
-        <h3>다음 단계</h3>
-        <div><b>특성 · 지닌 도구</b><p>DB에 표만 있다 → 엔진에 발동 시점을 넣고 자주 쓰는 것부터</p></div>
-        <div><b>2:2 AI 판단</b><p>무작위 → 상성 · 남은 HP로 기술 점수를 매겨 고르기</p></div>
+      <div class="extra">
+        <div><b>계획에 없던 것을 더했다</b>2:2 AI 대전 · 연승 랭킹, 통합 테스트 자동화와 녹화 비교</div>
+        <div><b>테스트를 앞당겼다</b>계획(12/07–13)보다 먼저 11/25에 자동화하고, 그 위에서 엔진 분리와 2:2를 넣었다</div>
       </div>
     </div>
   </div>
-  <aside class="notes">마지막으로 진척도와 회고입니다. 특성과 지닌 도구를 빼고 계획한 기능은 모두 끝냈고, 계획에 없던 2:2 AI 대전과 자동 테스트를 더했습니다. 배운 점은 세 가지입니다. 녹화 비교를 먼저 만든 덕에 큰 구조 변경을 안심하고 할 수 있었고, README를 프로토콜 문서로 유지해 서로의 작업을 바로 이어받았습니다. 반대로 PR 전에 전체 테스트를 빠뜨렸다가 회귀가 생긴 적이 있습니다. 다음 단계는 특성과 지닌 도구, 그리고 상성과 남은 HP를 보는 AI입니다.</aside>
+  <aside class="notes">마지막으로 진척도와 회고입니다. 특성과 지닌 도구를 빼고 계획한 기능은 모두 끝냈고, 계획에 없던 2:2 AI 대전과 자동 테스트를 더했습니다. 배운 점은 세 가지입니다. 녹화 비교를 먼저 만든 덕에 큰 구조 변경을 안심하고 할 수 있었고, README를 프로토콜 문서로 유지해 서로의 작업을 바로 이어받았습니다. 반대로 PR 전에 전체 테스트를 빠뜨렸다가 회귀가 생긴 적이 있습니다.</aside>
 </section>
 
 <!-- ======================= 11. 마무리 ======================= -->
