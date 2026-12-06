@@ -7,7 +7,7 @@
 <!--
   게임서버프로그래밍 최종 발표 (2026-12-08). 인터넷 없이 열리는 HTML 발표자료.
   그림과 시연 영상은 옆 폴더 Posix_최종발표_files/ 에 둔다. 영상 파일 이름: 시연영상.mp4
-  조작: → · Space · PageDown 다음 / ← · PageUp 이전 / Home · End / F 전체 화면 / N 발표 대본 / G 슬라이드 목록
+  조작: → · Space · PageDown 다음 / ← · PageUp 이전 / Home · End / F 전체 화면 / G 슬라이드 목록
   PDF: Chrome에서 인쇄 → PDF로 저장 (용지는 자동으로 슬라이드 크기, 배경 그래픽 켜기)
 -->
 <style>
@@ -56,6 +56,7 @@ button { font: inherit; color: inherit; }
   font: 500 17px/1 var(--f-mono); color: var(--faint); letter-spacing: .03em; }
 code, .mono { font-family: var(--f-mono); }
 code { font-size: .9em; background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; color: #ffe08a; }
+a.lnk { color: inherit; text-decoration: none; }
 mark.todo { background: rgba(244,197,66,.14); color: var(--accent); outline: 2px dashed var(--accent); outline-offset: 3px; border-radius: 4px; padding: 0 8px; }
 
 /* ---------- 1. 표지 ---------- */
@@ -423,8 +424,8 @@ body.show-grid #grid { display: grid; grid-template-columns: repeat(auto-fill, m
     <ul class="chips"><li>C# · .NET 10</li><li>raw TCP Socket</li><li>터미널 ANSI 24비트 색</li><li>SQLite</li></ul>
     <div class="team"><b>팀 Posix</b>심형준 · 김영인 · 배성동 · 이상희</div>
     <dl class="links">
-      <dt>GitHub</dt><dd>github.com/SHJ00N/Pokemon</dd>
-      <dt>시연 영상</dt><dd><mark class="todo">YouTube 링크 넣기</mark></dd>
+      <dt>GitHub</dt><dd><a class="lnk" href="https://github.com/SHJ00N/Pokemon">github.com/SHJ00N/Pokemon</a></dd>
+      <dt>시연 영상</dt><dd><a class="lnk" href="https://youtu.be/AzEUrJPLNHc">youtu.be/AzEUrJPLNHc</a></dd>
     </dl>
   </div>
   <figure class="shot">
@@ -484,16 +485,16 @@ body.show-grid #grid { display: grid; grid-template-columns: repeat(auto-fill, m
     <div class="side">
       <h3>영상 순서</h3>
       <ol class="steps">
-        <li><div>접속 · 로비<small>0:00 · VS Code 터미널에서 서버에 TCP 접속</small></div></li>
-        <li><div>1:1 방 · 팀 선택 · 미리보기<small>0:06 · 이름 · 번호 · 폼 번호 검색, 선봉 고르기</small></div></li>
-        <li><div>1:1 전투<small>0:31 · 메가진화 X/Y, 상성, 교체, 승리</small></div></li>
-        <li><div>2:2 AI 협동<small>1:27 · 각자 3마리, 규칙대로 만든 AI 6마리와 6:6</small></div></li>
-        <li><div>랭킹<small>2:59 · 이기면 1점, 최고 연승 저장</small></div></li>
+        <li><div>로비 · 팀 선택<small>0:00 · 방 목록, 세대 · 타입 필터, 저장한 파티 불러오기</small></div></li>
+        <li><div>팀 미리보기 · 선봉<small>0:25 · 상대 팀과 상성을 보고 선봉 고르기</small></div></li>
+        <li><div>1:1 전투<small>0:35 · 메가진화 X/Y, 날씨 · 필드, 교체, 승리</small></div></li>
+        <li><div>2:2 AI 협동<small>1:52 · AI 6마리와 6:6, 팀원까지 맞히는 지진</small></div></li>
+        <li><div>승리 · 로비<small>3:12 · AI 6마리를 모두 쓰러뜨리고 로비로</small></div></li>
       </ol>
-      <div class="yt">영상이 재생되지 않으면<br>YouTube: <mark class="todo">링크 넣기</mark></div>
+      <div class="yt">전체 영상 (8분 54초)<br><a class="lnk" href="https://youtu.be/AzEUrJPLNHc">youtu.be/AzEUrJPLNHc</a></div>
     </div>
   </div>
-  <aside class="notes">시연 영상으로 구현한 기능을 차례로 보여 드리겠습니다. 약 3분이고, 모두 VS Code 터미널에서 실제 클라이언트를 실행한 화면입니다. 상대와 팀원은 같은 프로토콜로 서버에 접속하는 테스트 클라이언트입니다. 장면마다 아래 자막으로 어떤 기능인지 설명합니다. (영상 재생, Space로 재생과 멈춤)</aside>
+  <aside class="notes">시연 영상으로 구현한 기능을 차례로 보여 드리겠습니다. Windows Terminal에서 실제 클라이언트로 플레이한 화면입니다. 전체 8분 54초 영상을 발표에서는 3분 20초로 줄였고, 전체 영상은 YouTube에 있습니다. 로비와 팀 선택, 팀 미리보기, 1:1 전투, 2:2 AI 대전 순서입니다. (영상 재생, Space로 재생과 멈춤)</aside>
 </section>
 
 <!-- ======================= 4. 게임 루프 ======================= -->
@@ -1029,8 +1030,8 @@ body.show-grid #grid { display: grid; grid-template-columns: repeat(auto-fill, m
     <h2>감사합니다<span>.</span></h2>
     <div class="q">질문 받겠습니다</div>
     <dl class="links">
-      <dt>GitHub</dt><dd>github.com/SHJ00N/Pokemon</dd>
-      <dt>시연 영상</dt><dd><mark class="todo">YouTube 링크 넣기</mark></dd>
+      <dt>GitHub</dt><dd><a class="lnk" href="https://github.com/SHJ00N/Pokemon">github.com/SHJ00N/Pokemon</a></dd>
+      <dt>시연 영상</dt><dd><a class="lnk" href="https://youtu.be/AzEUrJPLNHc">youtu.be/AzEUrJPLNHc</a></dd>
       <dt>문서</dt><dd>README · docs/design · docs/class-diagram.md</dd>
     </dl>
   </div>
@@ -1040,7 +1041,7 @@ body.show-grid #grid { display: grid; grid-template-columns: repeat(auto-fill, m
 
 </div>
 
-<div id="hud"><button id="hud-prev" aria-label="이전">←</button><span class="pos" id="hud-pos"></span><button id="hud-next" aria-label="다음">→</button><button id="hud-notes">대본 N</button><button id="hud-grid">목록 G</button><button id="hud-fs">전체 화면 F</button></div>
+<div id="hud"><button id="hud-prev" aria-label="이전">←</button><span class="pos" id="hud-pos"></span><button id="hud-next" aria-label="다음">→</button><button id="hud-grid">목록 G</button><button id="hud-fs">전체 화면 F</button></div>
 <div id="notes"><div class="nt" id="notes-title"></div><div id="notes-body"></div></div>
 <div id="grid"></div>
 
@@ -1299,14 +1300,12 @@ body.show-grid #grid { display: grid; grid-template-columns: repeat(auto-fill, m
     else if (k === "Home") { go(0); e.preventDefault(); }
     else if (k === "End") { go(slides.length - 1); e.preventDefault(); }
     else if (k === "f" || k === "F") toggleFS();
-    else if (k === "n" || k === "N") document.body.classList.toggle("show-notes");
     else if (k === "g" || k === "G") document.body.classList.toggle("show-grid");
     else if (k === "Escape") document.body.classList.remove("show-grid", "show-notes");
   });
   video.addEventListener("keydown", function (e) { if (e.key === " ") e.stopPropagation(); });
   document.getElementById("hud-prev").addEventListener("click", function () { go(cur - 1); });
   document.getElementById("hud-next").addEventListener("click", function () { go(cur + 1); });
-  document.getElementById("hud-notes").addEventListener("click", function () { document.body.classList.toggle("show-notes"); });
   document.getElementById("hud-grid").addEventListener("click", function () { document.body.classList.toggle("show-grid"); });
   document.getElementById("hud-fs").addEventListener("click", toggleFS);
   var hudTimer;
